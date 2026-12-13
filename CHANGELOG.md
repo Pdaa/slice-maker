@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.5.0 — 2026-12-13
+- Bolder face sample: squarer skull with a flat top, heavier brow over deeper eye sockets, sharper cheekbones with hollow cheeks, a longer nose, a square chin and a clear jaw corner.
+
 ## v1.4.0 — 2026-12-13
 - The face sample is now a planes-of-the-head study: 14 rows of 12 points in big flat planes, with a strong brow shelf over deep eye sockets, angular cheekbones, a wedge nose, an angular jaw, a wider skull and a thick neck set back.
 

@@ -68,7 +68,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .sheet text{fill:var(--mute)!important}
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=1.4.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=1.5.0" } }
 </script>
 </head>
 <body>
@@ -128,15 +128,15 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </section>
 </main>
 
-<script src="clipper.js?v=1.4.0"></script>
-<script src="slice.js?v=1.4.0"></script>
+<script src="clipper.js?v=1.5.0"></script>
+<script src="slice.js?v=1.5.0"></script>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js?v=1.4.0';
-import { STLLoader } from './vendor/STLLoader.js?v=1.4.0';
-import { OBJLoader } from './vendor/OBJLoader.js?v=1.4.0';
+import { OrbitControls } from './vendor/OrbitControls.js?v=1.5.0';
+import { STLLoader } from './vendor/STLLoader.js?v=1.5.0';
+import { OBJLoader } from './vendor/OBJLoader.js?v=1.5.0';
 
-const APP_VERSION = '1.4.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
+const APP_VERSION = '1.5.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'v' + APP_VERSION;
 const core = makeSliceCore(ClipperLib);
@@ -171,20 +171,19 @@ const DEMOS = {
   face: { up: 'z', make: () => {   // low-poly head in big flat planes, like a planes-of-the-head study, in mm: chin at z = 0, front is -y
     // each row: height, then the right half of its ring as [x, y] from the front centre line (nose) round to the back centre line
     const ROWS = [
-      [-70, [0, -8], [20, -4], [37, 10], [45, 30], [43, 52], [27, 68], [0, 72]],      // neck, set back
+      [-70, [0, -8], [20, -4], [37, 10], [45, 30], [43, 52], [27, 68], [0, 72]],         // neck, set back
       [-15, [0, -28], [20, -24], [37, -10], [46, 12], [46, 36], [30, 56], [0, 62]],
-      [0, [0, -80], [16, -76], [31, -60], [48, -30], [52, 10], [34, 50], [0, 58]],     // under the jaw
-      [14, [0, -92], [17, -88], [31, -74], [52, -40], [58, 5], [38, 58], [0, 66]],     // chin
-      [36, [0, -92], [15, -90], [31, -78], [56, -48], [65, 5], [45, 68], [0, 78]],     // under the lip, mouth corners
-      [46, [0, -99], [14, -94], [31, -80], [58, -52], [67, 4], [49, 72], [0, 84]],     // lips
-      [60, [0, -95], [14, -96], [34, -86], [65, -58], [74, 4], [57, 78], [0, 90]],     // under the nose
-      [74, [0, -121], [12, -102], [36, -90], [69, -62], [78, 4], [61, 82], [0, 95]],   // nose tip
-      [100, [0, -106], [12, -96], [40, -93], [74, -66], [83, 0], [64, 86], [0, 100]],  // nose bridge, cheekbones
-      [116, [0, -97], [14, -84], [40, -81], [74, -64], [84, -2], [66, 88], [0, 104]],  // eye sockets
-      [130, [0, -102], [16, -104], [42, -101], [74, -74], [85, -4], [68, 88], [0, 106]],// brow shelf
-      [170, [0, -94], [22, -92], [46, -86], [74, -66], [85, -6], [68, 86], [0, 104]],  // forehead
-      [210, [0, -66], [20, -64], [42, -58], [63, -42], [69, 0], [55, 62], [0, 76]],    // top of the skull
-      [228, [0, -25], [10, -24], [23, -20], [34, -12], [37, 6], [29, 30], [0, 36]],
+      [0, [0, -82], [20, -80], [34, -66], [52, -32], [60, 12], [36, 52], [0, 58]],         // under the jaw, sharp jaw corner
+      [14, [0, -95], [21, -92], [35, -78], [55, -42], [64, 8], [40, 60], [0, 66]],         // square chin
+      [36, [0, -91], [15, -90], [29, -79], [56, -50], [68, 6], [46, 70], [0, 80]],         // under the lip, mouth corners
+      [46, [0, -101], [14, -95], [29, -80], [58, -52], [70, 4], [50, 74], [0, 86]],        // lips
+      [60, [0, -95], [14, -97], [33, -85], [62, -56], [76, 4], [58, 80], [0, 92]],         // under the nose, hollow cheeks
+      [74, [0, -127], [11, -104], [37, -92], [70, -64], [80, 4], [62, 84], [0, 97]],       // nose tip
+      [100, [0, -108], [10, -97], [42, -97], [80, -72], [86, 0], [66, 88], [0, 102]],      // nose bridge, sharp cheekbones
+      [116, [0, -96], [14, -79], [41, -77], [76, -66], [86, -2], [68, 90], [0, 107]],      // deep eye sockets
+      [130, [0, -104], [17, -109], [44, -107], [77, -78], [87, -4], [70, 91], [0, 110]],   // heavy brow shelf
+      [172, [0, -97], [24, -96], [50, -91], [77, -71], [87, -6], [72, 90], [0, 110]],      // flat forehead plane
+      [208, [0, -72], [26, -71], [50, -64], [70, -46], [76, 0], [62, 66], [0, 80]],        // top edge of the skull
     ];
     const ring = ([z, ...half]) => {   // mirror the right half into a full ring
       const full = half.map(([x, y]) => [x, y, z]);
@@ -198,7 +197,7 @@ const DEMOS = {
       const a = R[i][j], b = R[i][(j + 1) % n], c = R[i + 1][(j + 1) % n], d = R[i + 1][j];
       arr.push(...a, ...b, ...c, ...a, ...c, ...d);
     }
-    cap([0, 6, 234], R[R.length - 1], true);
+    cap([0, 4, 224], R[R.length - 1], true);
     return geomOf(arr);
   } },
   knot: { up: 'y', make: () => new THREE.TorusKnotGeometry(30, 10, 200, 28) },
