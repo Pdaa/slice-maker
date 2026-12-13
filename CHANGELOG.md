@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.2.0 — 2026-12-13
+- New face sample: a neutral head on a neck, built from a side profile (forehead, nose, lips, chin), a V-shaped jaw, a dome skull, closed eyes and ears.
+
 ## v1.1.0 — 2026-12-13
 - New sample models: a face (the default), a torus knot and a wave wall.
 - Interlocked is now the default construction.

@@ -68,7 +68,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .sheet text{fill:var(--mute)!important}
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=1.1.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=1.2.0" } }
 </script>
 </head>
 <body>
@@ -128,15 +128,15 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </section>
 </main>
 
-<script src="clipper.js?v=1.1.0"></script>
-<script src="slice.js?v=1.1.0"></script>
+<script src="clipper.js?v=1.2.0"></script>
+<script src="slice.js?v=1.2.0"></script>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js?v=1.1.0';
-import { STLLoader } from './vendor/STLLoader.js?v=1.1.0';
-import { OBJLoader } from './vendor/OBJLoader.js?v=1.1.0';
+import { OrbitControls } from './vendor/OrbitControls.js?v=1.2.0';
+import { STLLoader } from './vendor/STLLoader.js?v=1.2.0';
+import { OBJLoader } from './vendor/OBJLoader.js?v=1.2.0';
 
-const APP_VERSION = '1.1.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
+const APP_VERSION = '1.2.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'v' + APP_VERSION;
 const core = makeSliceCore(ClipperLib);
@@ -168,33 +168,57 @@ function decode(s) {
 const geomOf = arr => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3)); return g; };
 const bump = (u, v, cu, cv, su, sv) => Math.exp(-(((u - cu) / su) ** 2) - (((v - cv) / sv) ** 2));
 const DEMOS = {
-  face: { up: 'z', make: () => {   // a head on a neck: nose, brows, eye sockets, cheeks, lips, chin, jaw and ears
-    const NU = 128, NV = 100, VN = -0.78;   // below latitude VN the head turns into the neck
-    const head = (u, v) => {   // u = 0 faces -y (the front), v = latitude
-      const au = Math.abs(u), lo = Math.min(1, Math.max(0, -v / 0.9));
-      const r = 1
-        + 0.30 * bump(u, v, 0, -0.1, 0.12, 0.2) + 0.10 * bump(u, v, 0, -0.27, 0.11, 0.07)   // nose, nose tip
-        - 0.16 * bump(au, v, 0.32, 0.07, 0.13, 0.1)                                         // eye sockets
-        + 0.10 * bump(u, v, 0, 0.22, 0.5, 0.06)                                             // brow
-        + 0.07 * bump(au, v, 0.5, -0.17, 0.18, 0.14)                                        // cheeks
-        + 0.09 * bump(u, v, 0, -0.42, 0.24, 0.06) - 0.06 * bump(u, v, 0, -0.46, 0.22, 0.02) // lips, mouth line
-        + 0.12 * bump(u, v, 0, -0.66, 0.2, 0.1)                                             // chin
-        + 0.13 * bump(au, v, 1.57, 0.0, 0.09, 0.18);                                        // ears
-      const c = Math.cos(v), w = 0.74 * (1 - 0.2 * lo * lo);                                // the jaw narrows
-      return [w * r * c * Math.sin(u) * 72, -0.86 * r * c * Math.cos(u) * 72, Math.sin(v) * r * (v > 0 ? 88 : 96)];
+  face: { up: 'z', make: () => {   // a neutral head on a neck, in mm: chin at z = 0, crown at z = 235
+    const lerp = (tab, z) => {   // piecewise linear table [[z, value], ...]
+      if (z <= tab[0][0]) return tab[0][1];
+      for (let i = 1; i < tab.length; i++) if (z <= tab[i][0]) { const [z0, a] = tab[i - 1], [z1, b] = tab[i]; const t = (z - z0) / (z1 - z0), e = t * t * (3 - 2 * t); return a + (b - a) * e; }
+      return tab[tab.length - 1][1];
     };
-    const pt = (i, j) => {
-      const u = -Math.PI + 2 * Math.PI * j / NU, v = -Math.PI / 2 + Math.PI * i / NV;
-      if (v >= VN) return head(u, v);
-      const t = (VN - v) / (VN + Math.PI / 2), h = head(u, VN), z0 = h[2], zb = -150;
-      const neck = [26 * Math.sin(u), -30 * Math.cos(u) + 6];
-      if (t < 0.25) { const k = t / 0.25, e = k * k * (3 - 2 * k); return [h[0] + (neck[0] - h[0]) * e, h[1] + (neck[1] - h[1]) * e, z0 - 18 * k]; }
-      if (t < 0.9) { const k = (t - 0.25) / 0.65; return [neck[0] * (1 + 0.15 * k), neck[1] * (1 + 0.15 * k), z0 - 18 + (zb - z0 + 18) * k]; }
-      const k = 1 - (t - 0.9) / 0.1; return [neck[0] * 1.15 * k, neck[1] * 1.15 * k, zb];   // flat base
+    const g = (x, s) => Math.exp(-((x / s) ** 2));
+    const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const W = [[-80, 52], [-12, 52], [25, 57], [75, 69], [150, 75]];   // half width
+    const DF = [[-80, 38], [-25, 42], [-2, 58], [22, 78], [75, 88], [140, 94], [150, 92]];  // front depth
+    const DB = [[-80, 60], [0, 62], [30, 70], [65, 90], [105, 102], [140, 104], [150, 102]];                 // back depth
+    // facial relief at height z and normalised sideways position s (-1..1), added to the front
+    const relief = (z, s) => {
+      const as = Math.abs(s);
+      const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+      const noseH = 23 * ss(65, 79, z) * (1 - 0.78 * ss(79, 126, z)) * (1 - ss(126, 140, z));   // round tip, sloping bridge
+      const noseW = 0.07 + 0.07 * g(z - 74, 8);   // wider at the tip
+      return noseH * g(s, noseW)
+        + 7 * g(z - 71, 4.5) * g(as - 0.12, 0.06)                     // nostril wings
+        + 7 * g(z - 136, 9) * g(s, 0.75)                               // brow
+        - 13 * g(z - 116, 9) * g(as - 0.34, 0.15)                      // eye sockets
+        + 5 * g(z - 114, 4) * g(as - 0.34, 0.1)                        // closed eyelids
+        + 5 * g(z - 98, 12) * g(as - 0.55, 0.15)                       // cheekbones
+        + 4 * g(z - 59, 6) * g(s, 0.12)                                // philtrum
+        + 9 * g(z - 51, 5) * g(s, 0.3) + 8 * g(z - 40, 5) * g(s, 0.24) // upper and lower lip
+        - 6 * g(z - 46, 1.6) * g(s, 0.27)                              // mouth line
+        - 4 * g(z - 32, 4) * g(s, 0.25)                                // dip under the lip
+        + 9 * g(z - 16, 8) * g(s, 0.27) * ss(-2, 12, z);               // chin, falling away underneath
     };
-    const arr = [];
-    for (let i = 0; i < NV; i++) for (let j = 0; j < NU; j++) {
-      const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, (j + 1) % NU), d = pt(i, (j + 1) % NU);
+    const ear = (z, u) => 17 * g(z - 98, 17) * g(Math.abs(u) - 1.85, 0.11);
+    const NU = 144, rows = [];
+    for (let z = -80; z <= 150; z += 2) rows.push({ z, k: 1, zs: z });
+    for (let i = 1; i <= 30; i++) { const p = Math.PI / 2 * i / 30; rows.push({ z: 150 + 85 * Math.sin(p), k: Math.cos(p), zs: 150 }); }
+    const ring = row => {
+      const out = [], w = lerp(W, row.zs), df = lerp(DF, row.zs), db = lerp(DB, row.zs);
+      for (let j = 0; j < NU; j++) {
+        const u = -Math.PI + 2 * Math.PI * j / NU, su = Math.sin(u), cu = Math.cos(u);   // u = 0 faces -y
+        const jaw = row.k === 1 ? 1 - 0.38 * (1 - sm(8, 75, row.z)) * sm(-14, 6, row.z) * Math.max(0, cu) : 1;   // V-shaped jaw towards the chin
+        let x = w * jaw * Math.sign(su) * Math.abs(su) ** 0.85, y;
+        if (cu > 0) y = -(df * cu ** 0.85 + (row.k === 1 ? relief(row.z, su) * cu : 0));
+        else y = db * (-cu) ** 0.9;
+        x += Math.sign(su) * (row.k === 1 ? ear(row.z, u) : 0);
+        out.push([x * row.k, y * row.k + 8, row.z]);
+      }
+      return out;
+    };
+    const R = rows.map(ring), arr = [];
+    const bottom = [0, 8, -80];
+    for (let j = 0; j < NU; j++) arr.push(...bottom, ...R[0][(j + 1) % NU], ...R[0][j]);
+    for (let i = 0; i + 1 < R.length; i++) for (let j = 0; j < NU; j++) {
+      const a = R[i][j], b = R[i][(j + 1) % NU], c = R[i + 1][(j + 1) % NU], d = R[i + 1][j];
       arr.push(...a, ...b, ...c, ...a, ...c, ...d);
     }
     return geomOf(arr);
