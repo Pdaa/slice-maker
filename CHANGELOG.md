@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.3.0 — 2026-12-13
+- The face sample is now a low-poly head with hand-placed points (22 rows of 16): a proper profile with forehead, brow, closed eyes, nose, lips and chin, a jaw, ears and a neck.
+
 ## v1.2.0 — 2026-12-13
 - New face sample: a neutral head on a neck, built from a side profile (forehead, nose, lips, chin), a V-shaped jaw, a dome skull, closed eyes and ears.
 
