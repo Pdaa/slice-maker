@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.4.0 — 2026-12-13
+- The face sample is now a planes-of-the-head study: 14 rows of 12 points in big flat planes, with a strong brow shelf over deep eye sockets, angular cheekbones, a wedge nose, an angular jaw, a wider skull and a thick neck set back.
+
 ## v1.3.0 — 2026-12-13
 - The face sample is now a low-poly head with hand-placed points (22 rows of 16): a proper profile with forehead, brow, closed eyes, nose, lips and chin, a jaw, ears and a neck.
 
