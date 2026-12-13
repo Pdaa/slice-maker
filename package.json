@@ -1,0 +1,10 @@
+{
+  "name": "slice-maker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Turn a 3D model into flat parts for laser cutting (stacked, interlocked or radial), like Autodesk 123D Make, in the browser.",
+  "scripts": {
+    "test": "node tests/test_slices.js",
+    "serve": "python3 -m http.server 8000 --directory web"
+  }
+}

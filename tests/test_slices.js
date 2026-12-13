@@ -1,0 +1,112 @@
+// Checks the slicing on closed test solids: part counts, sizes, slots, dowel holes, layout and the exported files.
+// `node tests/test_slices.js`
+const { readFileSync } = require('node:fs');
+const ClipperLib = require('../web/clipper.js');
+const core = require('../web/slice.js')(ClipperLib);
+
+let fails = 0, count = 0;
+const fail = (name, msg) => { fails++; console.error(`FAIL ${name}: ${msg}`); };
+const ok = (name, cond, msg) => { count++; if (!cond) fail(name, msg); };
+
+// closed test solids as flat triangle lists (Z-up)
+function box(w, d, h) {
+  const v = [[0,0,0],[w,0,0],[w,d,0],[0,d,0],[0,0,h],[w,0,h],[w,d,h],[0,d,h]];
+  const f = [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]];
+  return new Float32Array(f.flat().flatMap(i => v[i]));
+}
+function sphere(r, n = 48) {
+  const out = [], P = (i, j) => { const t = Math.PI * i / n, p = 2 * Math.PI * j / n; return [r * Math.sin(t) * Math.cos(p), r * Math.sin(t) * Math.sin(p), r * Math.cos(t)]; };
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1);
+    out.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  return new Float32Array(out);
+}
+function torus(R, r, n = 64, m = 24) {
+  const out = [], P = (i, j) => { const u = 2 * Math.PI * i / n, v = 2 * Math.PI * j / m; return [(R + r * Math.cos(v)) * Math.cos(u), (R + r * Math.cos(v)) * Math.sin(u), r * Math.sin(v)]; };
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); out.push(...a, ...b, ...c, ...a, ...c, ...d); }
+  return new Float32Array(out);
+}
+const area = paths => paths.reduce((s, p) => s + ClipperLib.Clipper.Area(p), 0) / core.S / core.S;
+const base = { thickness: 4, dowel: 6, countA: 4, countB: 3, countR: 4, clearance: 0.2, kerf: 0 };
+
+// box 100 × 60 × 40 stacked: 10 layers, each 100 × 60 minus two dowel holes
+{
+  const m = core.prepare(box(100, 60, 40), { up: 'z', size: 40 });
+  ok('box dims', m.dims.every((d, i) => Math.abs(d - [100, 60, 40][i]) < 1e-6), m.dims.join(','));
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'stacked' });
+  ok('box layers', r.parts.length === 10, r.parts.length);
+  ok('box dowels', r.dowels.length === 2, r.dowels.length);
+  const hole = Math.PI * 9;
+  for (const p of r.parts) ok('box layer area ' + p.label, Math.abs(area(p.paths) - (6000 - 2 * hole)) < 1.5, area(p.paths));
+}
+// sphere Ø100 stacked: layer areas follow the circle at mid-layer height
+{
+  const m = core.prepare(sphere(50), { up: 'z', size: 100 });
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'stacked', dowel: 0 });
+  ok('sphere layers', r.parts.length === 25, r.parts.length);
+  for (const p of r.parts) {
+    const z = p.pos + 2 - 50, want = Math.PI * (2500 - z * z);
+    ok('sphere area ' + p.label, Math.abs(area(p.paths) - want) / want < 0.03, `${area(p.paths).toFixed(0)} vs ${want.toFixed(0)}`);
+  }
+}
+// torus stacked: middle layers are rings (one outer, one hole)
+{
+  const m = core.prepare(torus(40, 15), { up: 'z', size: 30 });
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'stacked', dowel: 0, thickness: 3 });
+  const mid = r.parts[Math.floor(r.parts.length / 2)];
+  const s = core.shapes(mid.paths);
+  ok('torus ring', s.length === 1 && s[0].holes.length === 1, JSON.stringify(s.map(x => x.holes.length)));
+}
+// box interlocked: every slice has a slot at each crossing, slot width = thickness + play
+{
+  const m = core.prepare(box(100, 80, 60), { up: 'z', size: 60 });
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'interlock' });
+  const A = r.parts.filter(p => p.axis === 0), B = r.parts.filter(p => p.axis === 1);
+  ok('interlock counts', A.length === 4 && B.length === 3, `${A.length} ${B.length}`);
+  const slot = 4.2 * 30;   // half the height, at each crossing
+  for (const p of A) ok('A slots ' + p.label, Math.abs(area(p.paths) - (80 * 60 - 3 * slot)) < 1, area(p.paths));
+  for (const p of B) ok('B slots ' + p.label, Math.abs(area(p.paths) - (100 * 60 - 4 * slot)) < 1, area(p.paths));
+}
+// radial on a sphere: the right number of fins, each in one piece
+{
+  const m = core.prepare(sphere(50), { up: 'z', size: 100 });
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'radial' });
+  ok('radial fins', r.parts.length === 4, r.parts.length);
+  for (const p of r.parts) ok('fin in one piece ' + p.label, p.islands.length === 1, p.islands.length);
+}
+// kerf grows each outline by half the kerf
+{
+  const m = core.prepare(box(50, 50, 4), { up: 'z', size: 4 });
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'stacked', dowel: 0, kerf: 0.2 });
+  ok('kerf', Math.abs(area(r.parts[0].cut) - 50.2 * 50.2) < 0.5, area(r.parts[0].cut));
+}
+// layout: pieces stay on the sheet and do not overlap; exported files are well formed
+{
+  const m = core.prepare(sphere(50), { up: 'z', size: 150 });
+  const sheet = { w: 400, h: 300, margin: 5, gap: 3 };
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'stacked' });
+  const sheets = core.layout(r.parts, sheet);
+  const placed = sheets.reduce((s, x) => s + x.items.length, 0), pieces = r.parts.reduce((s, p) => s + p.islands.length, 0);
+  ok('layout all placed', placed === pieces, `${placed} of ${pieces}`);
+  for (const [si, s] of sheets.entries()) {
+    for (const it of s.items) ok('on sheet', it.x >= 5 - 1e-9 && it.y >= 5 - 1e-9 && it.x + it.w <= sheet.w - 5 + 1e-6 && it.y + it.h <= sheet.h - 5 + 1e-6, JSON.stringify(it));
+    for (let a = 0; a < s.items.length; a++) for (let b = a + 1; b < s.items.length; b++) {
+      const p = s.items[a], q = s.items[b];
+      ok('no overlap', p.x + p.w <= q.x + 1e-6 || q.x + q.w <= p.x + 1e-6 || p.y + p.h <= q.y + 1e-6 || q.y + q.h <= p.y + 1e-6, `sheet ${si}`);
+    }
+    const svg = core.sheetSVG(r.parts, s, sheet, { labels: true });
+    ok('svg', svg.startsWith('<svg') && svg.includes('width="400mm"') && !/NaN|undefined/.test(svg), 'svg content');
+    const dxf = core.sheetDXF(r.parts, s, sheet, { labels: true });
+    ok('dxf', dxf.endsWith('EOF') && dxf.includes('LWPOLYLINE') && !/NaN|undefined/.test(dxf), 'dxf content');
+  }
+}
+// the version number agrees everywhere
+const pkg = JSON.parse(readFileSync(__dirname + '/../package.json', 'utf8')).version;
+const html = readFileSync(__dirname + '/../web/index.html', 'utf8');
+const appV = (html.match(/APP_VERSION = '([^']+)'/) || [])[1];
+if (appV !== pkg) fail('version', `package.json ${pkg} vs index.html ${appV}`);
+for (const m of html.matchAll(/\?v=([0-9.]+)/g)) if (m[1] !== pkg) fail('version', `?v=${m[1]} vs ${pkg}`);
+
+console.log(`${count} checks, ${fails} failures`);
+process.exit(fails ? 1 : 0);

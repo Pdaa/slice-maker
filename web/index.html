@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slice Maker</title>
+<meta name="description" content="Turn a 3D model (STL or OBJ) into flat parts for a laser cutter or CNC, like Autodesk 123D Make: stacked layers with dowel holes, interlocking egg-crate slices or radial fins, laid out on sheets and exported as SVG or DXF.">
+<meta name="claude:search" content="A browser tool in the spirit of Autodesk 123D Make that turns a 3D model into flat parts for laser cutting: stacked layers, interlocking egg-crate slices or radial fins, shown assembled in a glowing green 3D preview and laid out on cutting sheets for SVG or DXF export. Styled as a green-phosphor terminal, black and green monospace. Also known as a model slicer for cardboard or plywood sculptures.">
+<style>
+/* VOICE: an old green-phosphor terminal, same as the Spiral Ornament Maker and the Vase Mode Generator. One colour: green on black, monospace, square edges.
+   PICTURE: the sliced model, glowing green, turning on the build plate; the cutting sheet below.
+   LAYOUT: controls column left, stage right; stacked below 860px. */
+:root{color-scheme:dark;--bg:#000;--panel:#010801;--line:#0d4a1c;--ink:#39ff6a;--mute:#22b04a;--acc:#39ff6a;--dim:#03170a;--glow:0 0 6px rgba(57,255,106,.45)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono","Courier New",monospace;overflow-x:clip;text-shadow:var(--glow)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.22) 2px 3px)}
+h1,h2{font-family:inherit;font-weight:700;margin:0}
+::selection{background:var(--acc);color:#000}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{padding:22px max(4vw,16px) 6px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.top h1{font-size:clamp(22px,2.8vw,32px);line-height:1.1;letter-spacing:.02em}
+.top h1::before{content:"> ";color:var(--mute)}
+.cursor{display:inline-block;width:.6em;height:1em;margin-left:.15em;vertical-align:-.12em;background:var(--ink);box-shadow:var(--glow);animation:blink 1.06s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.ver{font-size:13px;color:var(--mute)}
+.app{display:grid;grid-template-columns:350px minmax(0,1fr);gap:20px;padding:14px max(4vw,16px) 40px;max-width:1500px}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.stagecol{order:-1}}
+.panel{background:var(--panel);border:1px solid var(--line);padding:16px}
+.ctl{display:grid;gap:18px;align-content:start}
+.grp h2,.sheethead h2{font-size:13px;margin-bottom:8px;text-transform:uppercase;letter-spacing:.08em}
+.grp h2::before,.sheethead h2::before{content:"## ";color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.btn{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:0;padding:8px 11px;min-height:38px;cursor:pointer;text-shadow:inherit}
+.seg button:hover,.btn:hover{border-color:var(--ink)}
+.seg button[aria-pressed=true],.btn[aria-pressed=true]{background:var(--acc);color:#000;border-color:var(--acc);font-weight:700;text-shadow:none;box-shadow:var(--glow)}
+.btn:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,label:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:grid;grid-template-columns:7.2em minmax(0,1fr) 4.6em;gap:8px;align-items:center;margin:5px 0;color:var(--mute)}
+.row output{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.chk{display:flex;gap:8px;align-items:center;color:var(--mute);margin:6px 0}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.hide{display:none!important}
+.drop{display:block;border:1px dashed var(--line);padding:12px;text-align:center;cursor:pointer;margin-bottom:8px}
+.drop:hover,.drop.over{border-color:var(--ink);background:var(--dim)}
+.drop b{font-weight:700}
+.warn{color:var(--ink);font-weight:700}
+.warn::before{content:"!! "}
+/* stage */
+.stage{position:relative;background:#000;border:1px solid var(--line);aspect-ratio:4/3;max-height:70vh;width:100%;overflow:hidden}
+@media(max-width:600px){.stage{aspect-ratio:1/1}}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.legend{position:absolute;right:14px;top:10px;font-size:13px;color:var(--mute);pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;padding:12px 0}
+.dl{background:var(--acc);color:#000;border-color:var(--acc);font-weight:700;padding:10px 18px;text-shadow:none;box-shadow:var(--glow)}
+.dl::before{content:"[ "}.dl::after{content:" ]"}
+.stats{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;line-height:1.7}
+.stats b{color:var(--ink);font-weight:400}
+/* sheets */
+.sheets{margin-top:22px}
+.sheethead{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;margin-bottom:10px}
+.sheethead h2{margin:0 auto 0 0}
+.sheet{background:#000;border:1px solid var(--line)}
+.sheet svg{display:block;width:100%;height:auto}
+.sheet path{stroke:var(--ink)!important;stroke-width:1.3px!important;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px rgba(57,255,106,.6))}
+.sheet rect{stroke:var(--line)!important;stroke-width:1px!important;vector-effect:non-scaling-stroke}
+.sheet text{fill:var(--mute)!important}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js?v=1.0.0" } }
+</script>
+</head>
+<body>
+<header class="top">
+  <h1>slice_maker<span class="cursor" aria-hidden="true"></span></h1><span class="ver" id="ver"></span>
+</header>
+<main class="app">
+<section class="panel ctl" aria-label="Settings">
+  <div class="grp"><h2>Model</h2>
+    <label class="drop" id="drop" tabindex="0"><input type="file" id="file" accept=".stl,.obj" hidden><b>[ Open STL / OBJ ]</b><br><span class="note" id="fname">or drop a file here</span></label>
+    <div class="seg" id="demos"></div>
+  </div>
+  <div class="grp"><h2>Placement</h2>
+    <div class="row"><span>Up axis</span><div class="seg" id="up"></div><span></span></div>
+    <div class="row"><span>Turn</span><input type="range" data-k="turn" min="0" max="345" step="15" data-u="°"><output></output></div>
+    <div class="row"><span>Height</span><input type="range" data-k="size" min="30" max="1500" step="5" data-u="mm"><output></output></div>
+    <p class="note" id="dims"></p>
+  </div>
+  <div class="grp"><h2>Construction</h2>
+    <div class="seg" id="mode"></div>
+    <p class="note" id="modehint"></p>
+    <div class="row"><span>Material</span><input type="range" data-k="thickness" min="0.5" max="20" step="0.5" data-u="mm"><output></output></div>
+    <div class="row" data-show="stacked"><span>Dowel Ø</span><input type="range" data-k="dowel" min="0" max="20" step="0.5" data-u="off"><output></output></div>
+    <div class="row" data-show="interlock"><span>Front-back</span><input type="range" data-k="countA" min="1" max="40" step="1"><output></output></div>
+    <div class="row" data-show="interlock"><span>Left-right</span><input type="range" data-k="countB" min="1" max="40" step="1"><output></output></div>
+    <div class="row" data-show="radial"><span>Fins</span><input type="range" data-k="countR" min="2" max="24" step="1"><output></output></div>
+    <div class="row" data-show="interlock radial"><span>Slot play</span><input type="range" data-k="clearance" min="0" max="1" step="0.05" data-u="mm2"><output></output></div>
+  </div>
+  <div class="grp"><h2>Sheet</h2>
+    <div class="seg" id="presets"></div>
+    <div class="row"><span>Width</span><input type="range" data-k="sw" min="100" max="2500" step="10" data-u="mm"><output></output></div>
+    <div class="row"><span>Height</span><input type="range" data-k="sh" min="100" max="2500" step="10" data-u="mm"><output></output></div>
+    <div class="row"><span>Kerf</span><input type="range" data-k="kerf" min="0" max="0.5" step="0.01" data-u="mm2"><output></output></div>
+    <label class="chk"><input type="checkbox" id="labels" checked> Engrave part numbers</label>
+  </div>
+</section>
+<section class="stagecol">
+  <div class="stage" id="stage"><canvas id="c3d"></canvas><span class="legend" id="legend"></span></div>
+  <div class="bar">
+    <button class="btn" id="ghost" aria-pressed="true">Show model</button>
+    <button class="btn" id="spread" aria-pressed="false">Spread out</button>
+    <button class="btn" id="spin" aria-pressed="true">Turntable</button>
+    <span style="flex:1"></span>
+    <button class="btn" id="link">Copy link</button>
+    <button class="btn dl" id="dlall">Download SVG</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="stats" id="warns"></div>
+  <div class="sheets">
+    <div class="sheethead"><h2 id="stitle">Sheets</h2>
+      <button class="btn" id="prev" aria-label="Previous sheet">&lt;</button><span class="stats" id="pg">1 / 1</span><button class="btn" id="next" aria-label="Next sheet">&gt;</button>
+      <button class="btn" id="dlsvg">SVG this sheet</button><button class="btn" id="dldxf">DXF this sheet</button>
+    </div>
+    <div class="sheet" id="sheet"></div>
+    <p class="note">Files are 1:1 in mm. Cut lines are red, part numbers blue (engrave or mark).</p>
+  </div>
+</section>
+</main>
+
+<script src="clipper.js?v=1.0.0"></script>
+<script src="slice.js?v=1.0.0"></script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/OrbitControls.js?v=1.0.0';
+import { STLLoader } from './vendor/STLLoader.js?v=1.0.0';
+import { OBJLoader } from './vendor/OBJLoader.js?v=1.0.0';
+
+const APP_VERSION = '1.0.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
+const $ = id => document.getElementById(id);
+$('ver').textContent = 'v' + APP_VERSION;
+const core = makeSliceCore(ClipperLib);
+const INK = '#39ff6a';
+
+/* ---------- state + URL ---------- */
+const MODES = { stacked: 'stacked', interlock: 'interlocked', radial: 'radial' };
+const HINTS = {
+  stacked: 'Horizontal layers, glued in a stack. Dowel holes line them up.',
+  interlock: 'Two sets of vertical slices that slot together like an egg crate.',
+  radial: 'Vertical fins around the centre line. Slot them in from R1 upwards.'
+};
+const SHEETS = { '600×400': [600, 400], '300×200': [300, 200], '1000×600': [1000, 600], '1220×2440': [1220, 2440], 'A4': [297, 210] };
+const DEFAULTS = { demo: 'vase', up: 'y', turn: 0, size: 200, mode: 'stacked', thickness: 4, dowel: 6, countA: 6, countB: 5, countR: 6, clearance: 0.2, sw: 600, sh: 400, kerf: 0.15, labels: 1 };
+let P = { ...DEFAULTS };
+function encode(p) { const q = new URLSearchParams(); for (const k of Object.keys(DEFAULTS)) q.set(k, p[k]); return q.toString(); }
+function decode(s) {
+  const q = new URLSearchParams(s), p = { ...DEFAULTS };
+  for (const k of Object.keys(DEFAULTS)) {
+    if (!q.has(k)) continue;
+    const v = q.get(k), d = DEFAULTS[k];
+    if (typeof d === 'number') { const n = Number(v); if (Number.isFinite(n)) p[k] = n; }
+    else if ((k === 'mode' && v in MODES) || (k === 'up' && 'xyz'.includes(v) && v.length === 1) || (k === 'demo' && v in DEMOS)) p[k] = v;
+  }
+  return p;
+}
+
+/* ---------- sample models ---------- */
+const DEMOS = {
+  vase: () => {   // solid lathe, closed at both ends
+    const pts = [new THREE.Vector2(0, 0)];
+    for (let i = 0; i <= 40; i++) { const t = i / 40; pts.push(new THREE.Vector2(28 + 22 * Math.sin(t * Math.PI * 1.15) - 12 * t + 6 * Math.sin(t * 9), t * 120)); }
+    pts.push(new THREE.Vector2(0, 120));
+    return new THREE.LatheGeometry(pts, 72);
+  },
+  pebble: () => {
+    const g = new THREE.IcosahedronGeometry(50, 6), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(p, i).normalize();
+      const r = 50 * (1 + 0.18 * Math.sin(v.x * 3 + 1) * Math.cos(v.y * 2.5) + 0.12 * Math.sin(v.z * 4 + v.x * 2) + 0.35 * Math.max(0, v.y) ** 3);
+      p.setXYZ(i, v.x * r * 0.9, v.y * r * 1.15, v.z * r * 0.8);
+    }
+    return g;
+  },
+  knot: () => new THREE.TorusKnotGeometry(30, 10, 200, 28),
+};
+if (location.hash.length > 1) P = decode(location.hash.slice(1));
+
+let src = null, fileName = null;   // positions, 3 vertices per triangle
+function setGeom(g) { g = g.index ? g.toNonIndexed() : g; src = g.attributes.position.array; }
+function loadDemo(k) {
+  fileName = null; P.demo = k; P.up = 'y';
+  setGeom(DEMOS[k]());
+  $('fname').textContent = 'or drop a file here';
+  changed(true);
+}
+
+/* ---------- buttons ---------- */
+function segButtons(id, list, key, label = v => v) {
+  $(id).innerHTML = '';
+  for (const v of list) {
+    const b = document.createElement('button'); b.textContent = label(v); b.dataset.v = v;
+    b.onclick = () => { P[key] = v; changed(key === 'up' || key === 'mode'); };
+    $(id).append(b);
+  }
+}
+segButtons('mode', Object.keys(MODES), 'mode', v => MODES[v]);
+segButtons('up', ['z', 'y', 'x'], 'up', v => v.toUpperCase());
+$('demos').innerHTML = Object.keys(DEMOS).map(k => `<button data-v="${k}">${k}</button>`).join('');
+$('demos').onclick = e => { const b = e.target.closest('button'); if (b) loadDemo(b.dataset.v); };
+$('presets').innerHTML = Object.keys(SHEETS).map(k => `<button data-v="${k}">${k}</button>`).join('');
+$('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; [P.sw, P.sh] = SHEETS[b.dataset.v]; changed(); };
+
+/* ---------- sliders ---------- */
+const sliders = [...document.querySelectorAll('input[data-k]')];
+function fmt(k, v, u) {
+  if (u === 'mm') return v + ' mm';
+  if (u === 'mm2') return v.toFixed(2) + ' mm';
+  if (u === '°') return v + '°';
+  if (u === 'off') return v ? v + ' mm' : 'off';
+  return String(v);
+}
+for (const s of sliders) s.addEventListener('input', () => { P[s.dataset.k] = +s.value; changed(s.dataset.k === 'size'); });
+$('labels').addEventListener('change', () => { P.labels = $('labels').checked ? 1 : 0; changed(); });
+
+function syncUI() {
+  for (const s of sliders) { s.value = P[s.dataset.k]; s.nextElementSibling.textContent = fmt(s.dataset.k, P[s.dataset.k], s.dataset.u); }
+  for (const [id, key] of [['mode', 'mode'], ['up', 'up']]) for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === P[key]);
+  for (const b of $('demos').children) b.setAttribute('aria-pressed', !fileName && b.dataset.v === P.demo);
+  for (const b of $('presets').children) { const [w, h] = SHEETS[b.dataset.v]; b.setAttribute('aria-pressed', w === P.sw && h === P.sh); }
+  for (const r of document.querySelectorAll('[data-show]')) r.classList.toggle('hide', !r.dataset.show.split(' ').includes(P.mode));
+  $('modehint').textContent = HINTS[P.mode];
+  $('labels').checked = !!P.labels;
+}
+
+/* ---------- 3D ---------- */
+const canvas = $('c3d');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 20000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x001a08, 1.4));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(250, -300, 400); scene.add(key);
+const rim = new THREE.DirectionalLight(0xb0ffc4, 1.2); rim.position.set(-300, 300, 200); scene.add(rim);
+const plate = new THREE.Group(); scene.add(plate);
+const turn = new THREE.Group(); scene.add(turn);
+const partsG = new THREE.Group(), ghostG = new THREE.Group(); turn.add(partsG, ghostG);
+const matA = new THREE.MeshStandardMaterial({ color: 0x39ff6a, roughness: 0.42, metalness: 0.08 });
+const matB = new THREE.MeshStandardMaterial({ color: 0x1fa846, roughness: 0.42, metalness: 0.08 });
+const edgeM = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 });
+const ghostM = new THREE.MeshBasicMaterial({ color: 0xeaffef, transparent: true, opacity: 0.08, depthWrite: false });
+
+function buildPlate(size) {
+  plate.clear();
+  const s = Math.ceil(size / 20) * 20 + 40;
+  const grid = new THREE.GridHelper(s, Math.max(4, Math.round(s / 20)), 0x1a7a34, 0x0a3a16);
+  grid.rotation.x = Math.PI / 2; grid.position.z = -0.3; plate.add(grid);
+}
+function clear(g) { for (const c of [...g.children]) { g.remove(c); c.traverse(o => o.geometry && o.geometry.dispose()); } }
+
+function draw3D() {
+  const { model, res, o } = last;
+  clear(partsG); clear(ghostG);
+  const t = o.thickness, spread = $('spread').getAttribute('aria-pressed') === 'true';
+  const V = THREE.Vector3, n = res.parts.length;
+  res.parts.forEach((p, i) => {
+    const shapes = core.shapes(p.paths).map(s => {
+      const sh = new THREE.Shape(s.outer.map(q => new THREE.Vector2(q[0], q[1])));
+      sh.holes = s.holes.map(h => new THREE.Path(h.map(q => new THREE.Vector2(q[0], q[1]))));
+      return sh;
+    });
+    if (!shapes.length) return;
+    const geo = new THREE.ExtrudeGeometry(shapes, { depth: t, bevelEnabled: false, curveSegments: 1 });
+    const m = new THREE.Mesh(geo, p.axis === 1 || (p.axis !== 0 && i % 2) ? matB : matA);
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), edgeM));
+    m.matrixAutoUpdate = false;
+    const M = new THREE.Matrix4(), gap = spread ? 1.7 : 1;
+    if (p.axis === 2) M.makeTranslation(0, 0, p.pos * gap);
+    else if (p.axis === 0) { M.makeBasis(new V(0, 1, 0), new V(0, 0, 1), new V(1, 0, 0)); M.setPosition(p.pos * gap - t / 2, 0, 0); }
+    else if (p.axis === 1) { M.makeBasis(new V(1, 0, 0), new V(0, 0, 1), new V(0, -1, 0)); M.setPosition(0, p.pos * gap + t / 2, 0); }
+    else {
+      const c = Math.cos(p.pos), s = Math.sin(p.pos), up = spread ? (i / n) * model.dims[2] * 0.9 : 0;
+      M.makeBasis(new V(-s, c, 0), new V(0, 0, 1), new V(c, s, 0)); M.setPosition(-c * t / 2, -s * t / 2, up);
+    }
+    m.matrix.copy(M);
+    partsG.add(m);
+  });
+  if ($('ghost').getAttribute('aria-pressed') === 'true') {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(model.tris), 3));
+    ghostG.add(new THREE.Mesh(g, ghostM));
+  }
+}
+function fitView() {
+  const [w, d, H] = last.model.dims, R = Math.max(w, d) / 2 + 10;
+  const top = $('spread').getAttribute('aria-pressed') === 'true' && P.mode !== 'interlock' ? H * 1.8 : H;
+  controls.target.set(0, 0, top * 0.45);
+  const dist = Math.max(top, R * 2) * 2.1 + 40;
+  camera.position.set(dist * 0.62, -dist * 0.72, top * 0.45 + dist * 0.38);
+  camera.near = dist / 100; camera.far = dist * 20; camera.updateProjectionMatrix();
+  controls.update();
+  buildPlate(Math.max(w, d, 120) * 1.6);
+}
+function resize() {
+  const r = $('stage').getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe($('stage'));
+let spinning = true;
+$('spin').onclick = () => { spinning = !spinning; $('spin').setAttribute('aria-pressed', spinning); };
+let lastT = performance.now();
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  if (spinning && !matchMedia('(prefers-reduced-motion: reduce)').matches) turn.rotation.z += dt * 0.5;
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+for (const id of ['ghost', 'spread']) $(id).onclick = () => { const b = $(id); b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); draw3D(); if (id === 'spread') fitView(); };
+
+/* ---------- build ---------- */
+let last = null, page = 0;
+function opts() {
+  return {
+    mode: P.mode, thickness: Math.max(0.3, P.thickness), dowel: P.dowel, countA: P.countA, countB: P.countB, countR: P.countR,
+    clearance: P.clearance, kerf: P.kerf, labels: !!P.labels, sheet: { w: P.sw, h: P.sh, margin: 5, gap: 3 }
+  };
+}
+function rebuild() {
+  const o = opts();
+  const model = core.prepare(src, { up: P.up, turn: P.turn, size: P.size });
+  const res = core.build(model.tris, model.bounds, o);
+  const sheets = core.layout(res.parts, o.sheet);
+  last = { model, res, sheets, o };
+  if (page >= sheets.length) page = 0;
+}
+function stats() {
+  const { model, res, sheets, o } = last;
+  const pieces = res.parts.reduce((s, p) => s + p.islands.length, 0);
+  const area = res.parts.reduce((s, p) => s + p.area, 0) / 1e6;
+  const cut = res.parts.reduce((s, p) => s + p.cut.reduce((a, q) => { let L = 0; for (let i = 0; i < q.length; i++) { const u = q[i], v = q[(i + 1) % q.length]; L += Math.hypot(u.X - v.X, u.Y - v.Y); } return a + L; }, 0), 0) / core.S / 1000;
+  $('dims').textContent = `${model.dims.map(d => d.toFixed(0)).join(' × ')} mm`;
+  $('legend').textContent = `${res.parts.length} ${P.mode === 'stacked' ? 'layers' : P.mode === 'radial' ? 'fins' : 'slices'}`;
+  $('stats').innerHTML =
+    `size <b>${model.dims.map(d => d.toFixed(0)).join(' × ')} mm</b> · <b>${res.parts.length}</b> ${P.mode === 'stacked' ? 'layers' : 'slices'} · <b>${pieces}</b> pieces to cut<br>` +
+    `<b>${sheets.length}</b> sheet${sheets.length === 1 ? '' : 's'} of ${o.sheet.w} × ${o.sheet.h} mm · material <b>${area.toFixed(2)} m²</b> at ${o.thickness} mm · cut length <b>${cut.toFixed(1)} m</b>` +
+    (res.dowels.length ? ` · <b>${res.dowels.length}</b> dowel${res.dowels.length > 1 ? 's' : ''} of ${o.dowel} mm × ${model.dims[2].toFixed(0)} mm` : '');
+  const w = [];
+  if (sheets.some(s => s.over)) w.push('Some pieces are bigger than the sheet. Use a larger sheet or a smaller height.');
+  if (res.dowelMissed) w.push('No spot is inside every layer, so no dowel holes were cut. Try a smaller diameter, or turn them off.');
+  if (!res.parts.length) w.push('No slices came out. Check the up axis, and that the model is a closed solid.');
+  if (P.mode === 'radial' && P.countR > 8) w.push('Many fins: the centre slots get wide and the fins weak near the middle.');
+  $('warns').innerHTML = w.map(s => `<div class="warn">${s}</div>`).join('');
+}
+function drawSheet() {
+  const { res, sheets, o } = last, n = sheets.length;
+  $('pg').textContent = n ? `${page + 1} / ${n}` : '0 / 0';
+  $('stitle').textContent = n === 1 ? 'Sheet' : 'Sheets';
+  $('sheet').innerHTML = n ? core.sheetSVG(res.parts, sheets[page], o.sheet, { labels: o.labels, frame: true }) : '';
+  $('prev').disabled = page <= 0; $('next').disabled = page >= n - 1;
+}
+$('prev').onclick = () => { if (page > 0) { page--; drawSheet(); } };
+$('next').onclick = () => { if (last && page < last.sheets.length - 1) { page++; drawSheet(); } };
+
+/* ---------- update ---------- */
+let pending = false, refit = false;
+function changed(fit = false) {
+  refit ||= fit;
+  if (pending || !src) return;
+  pending = true;
+  requestAnimationFrame(() => {
+    pending = false;
+    syncUI();
+    rebuild();
+    draw3D();
+    if (refit) { fitView(); refit = false; }
+    stats();
+    drawSheet();
+    try { history.replaceState(null, '', '#' + encode(P)); } catch (e) {}
+  });
+}
+
+/* ---------- files ---------- */
+async function save(filename, data) {
+  try {   // inside Claude, files go through its downloads capability; elsewhere a normal download
+    if (window.claude && typeof window.claude.use === 'function') {
+      const dl = await window.claude.use('downloads');
+      if (dl) {
+        try { await dl.save({ filename, data }); return; }
+        catch (e) {
+          if (e && e.code === 'declined') return;
+          if (e && (e.code === 'rejected_extension' || e.code === 'extension_not_enabled')) { note('DXF cannot be saved inside Claude. Use SVG here, or the GitHub Pages version.'); return; }
+          if (e && e.code === 'rate_limited') return;
+        }
+      }
+    }
+  } catch (e) {}
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: filename.endsWith('.svg') ? 'image/svg+xml' : 'application/dxf' }));
+  a.download = filename; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function note(t) { $('warns').innerHTML = `<div class="warn">${t}</div>`; }
+const base = () => `slices_${(fileName || P.demo).replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-')}_${P.mode}_${P.thickness}mm`;
+$('dlsvg').onclick = () => last && last.sheets.length && save(`${base()}_sheet${page + 1}.svg`, core.sheetSVG(last.res.parts, last.sheets[page], last.o.sheet, { labels: last.o.labels }));
+$('dldxf').onclick = () => last && last.sheets.length && save(`${base()}_sheet${page + 1}.dxf`, core.sheetDXF(last.res.parts, last.sheets[page], last.o.sheet, { labels: last.o.labels }));
+$('dlall').onclick = () => {
+  if (!last || !last.sheets.length) return;
+  const { w, h } = last.o.sheet, gap = 20, N = last.sheets.length, H = N * h + (N - 1) * gap;
+  const inner = last.sheets.map((s, i) => core.sheetSVG(last.res.parts, s, last.o.sheet, { labels: last.o.labels, frame: true })
+    .replace(/^<svg[^>]*>/, `<g transform="translate(0 ${i * (h + gap)})">`).replace(/<\/svg>$/, '</g>')).join('');
+  save(`${base()}_all.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${H}mm" viewBox="0 0 ${w} ${H}">${inner}</svg>`);
+};
+$('link').onclick = async () => {
+  try { await navigator.clipboard.writeText(location.href); $('link').textContent = fileName ? 'Copied (settings only)' : 'Copied'; }
+  catch (e) { $('link').textContent = 'Copy from the address bar'; }
+  setTimeout(() => $('link').textContent = 'Copy link', 1600);
+};
+
+async function openFile(f) {
+  if (!f) return;
+  try {
+    const name = f.name.toLowerCase();
+    let g;
+    if (name.endsWith('.stl')) g = new STLLoader().parse(await f.arrayBuffer());
+    else if (name.endsWith('.obj')) {
+      const obj = new OBJLoader().parse(await f.text()), arr = [];
+      obj.updateMatrixWorld(true);
+      obj.traverse(m => { if (m.isMesh) { const gg = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); gg.applyMatrix4(m.matrixWorld); arr.push(gg.attributes.position.array); } });
+      const all = new Float32Array(arr.reduce((s, a) => s + a.length, 0)); let o = 0;
+      for (const a of arr) { all.set(a, o); o += a.length; }
+      g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(all, 3));
+    } else { note('Use an .stl or .obj file.'); return; }
+    setGeom(g); fileName = f.name; $('fname').textContent = f.name;
+    P.up = name.endsWith('.stl') ? 'z' : 'y';
+    changed(true);
+  } catch (e) { note('Could not read that file: ' + String(e && e.message || e).replace(/[<>&]/g, '')); }
+}
+$('file').onchange = e => openFile(e.target.files[0]);
+const drop = $('drop');
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, () => drop.classList.remove('over'));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); openFile(e.dataTransfer.files[0]); });
+document.addEventListener('keydown', e => { if (e.target.matches('input')) return; if (e.key === 'ArrowLeft') $('prev').click(); if (e.key === 'ArrowRight') $('next').click(); });
+
+resize();
+const keepUp = P.up;
+loadDemo(P.demo in DEMOS ? P.demo : 'vase');
+P.up = keepUp;
+changed(true);
+requestAnimationFrame(loop);
+window.__slm = { get P() { return P; }, get last() { return last; }, renderer, scene, camera };
+</script>
+</body>
+</html>
