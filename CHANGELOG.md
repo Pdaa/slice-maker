@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.6.0 — 2026-12-13
+- The face sample is now an anatomically correct head and neck, cut from the MakeHuman base mesh (CC0) and closed at the neck (`web/head.js`, made by `tools/extract_head.js`).
+- Tests: the head is checked to be a closed solid and to slice into layers and slices.
+
 ## v1.5.0 — 2026-12-13
 - Bolder face sample: squarer skull with a flat top, heavier brow over deeper eye sockets, sharper cheekbones with hollow cheeks, a longer nose, a square chin and a clear jaw corner.
 

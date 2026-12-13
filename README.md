@@ -29,6 +29,8 @@ The model is scaled and placed on the plate (Z up). Each slice is the cross-sect
 |---|---|
 | `web/index.html` | The app: UI, 3D preview (three.js), sheet preview, downloads |
 | `web/slice.js` | Geometry: placement, slicing, slots, dowels, kerf, layout, SVG and DXF. Pure functions, shared by the app and the tests |
+| `web/head.js` | The face sample: head and neck from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh (CC0 1.0), cut at the neck and closed |
+| `tools/extract_head.js` | Makes `web/head.js` from MakeHuman's `base.obj`: `node tools/extract_head.js 5.75 web/head.js` |
 | `web/clipper.js` | Clipper 6.4.2 by Angus Johnson (Boost licence), polygon operations |
 | `web/vendor/` | three.js r170 (MIT licence) with OrbitControls, STLLoader and OBJLoader, so the app has no outside dependencies |
 | `tests/test_slices.js` | Checks on boxes, spheres and a torus: layer counts and areas, rings, slots, dowels, kerf, layout and file output (`npm test`) |

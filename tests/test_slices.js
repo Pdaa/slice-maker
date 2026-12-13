@@ -101,6 +101,20 @@ const base = { thickness: 4, dowel: 6, countA: 4, countB: 3, countR: 4, clearanc
     ok('dxf', dxf.endsWith('EOF') && dxf.includes('LWPOLYLINE') && !/NaN|undefined/.test(dxf), 'dxf content');
   }
 }
+// the face sample (head.js) is a closed, consistently oriented solid that slices cleanly
+{
+  const H = require('../web/head.js'), D = new Set(); let bad = 0;
+  for (let f = 0; f < H.t.length; f += 3) for (let e = 0; e < 3; e++) { const k = H.t[f + e] + ',' + H.t[f + (e + 1) % 3]; if (D.has(k)) bad++; D.add(k); }
+  for (const k of D) { const [a, b] = k.split(','); if (!D.has(b + ',' + a)) bad++; }
+  ok('head closed', bad === 0, bad + ' bad edges');
+  const pos = new Float32Array(H.t.length * 3);
+  for (let i = 0; i < H.t.length; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = H.p[H.t[i] * 3 + k] / 10;
+  const m = core.prepare(pos, { up: 'z', size: 200 });
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'interlock', countA: 6, countB: 5 });
+  ok('head slices', r.parts.length === 11 && r.parts.every(p => p.paths.length), r.parts.length);
+  const st = core.build(m.tris, m.bounds, { ...base, mode: 'stacked', dowel: 6 });
+  ok('head layers', st.parts.length === 50 && st.dowels.length >= 1, `${st.parts.length} layers, ${st.dowels.length} dowels`);
+}
 // the version number agrees everywhere
 const pkg = JSON.parse(readFileSync(__dirname + '/../package.json', 'utf8')).version;
 const html = readFileSync(__dirname + '/../web/index.html', 'utf8');
