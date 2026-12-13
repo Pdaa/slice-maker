@@ -68,7 +68,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .sheet text{fill:var(--mute)!important}
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=1.0.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=1.1.0" } }
 </script>
 </head>
 <body>
@@ -128,15 +128,15 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </section>
 </main>
 
-<script src="clipper.js?v=1.0.0"></script>
-<script src="slice.js?v=1.0.0"></script>
+<script src="clipper.js?v=1.1.0"></script>
+<script src="slice.js?v=1.1.0"></script>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js?v=1.0.0';
-import { STLLoader } from './vendor/STLLoader.js?v=1.0.0';
-import { OBJLoader } from './vendor/OBJLoader.js?v=1.0.0';
+import { OrbitControls } from './vendor/OrbitControls.js?v=1.1.0';
+import { STLLoader } from './vendor/STLLoader.js?v=1.1.0';
+import { OBJLoader } from './vendor/OBJLoader.js?v=1.1.0';
 
-const APP_VERSION = '1.0.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
+const APP_VERSION = '1.1.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'v' + APP_VERSION;
 const core = makeSliceCore(ClipperLib);
@@ -150,7 +150,7 @@ const HINTS = {
   radial: 'Vertical fins around the centre line. Slot them in from R1 upwards.'
 };
 const SHEETS = { '600×400': [600, 400], '300×200': [300, 200], '1000×600': [1000, 600], '1220×2440': [1220, 2440], 'A4': [297, 210] };
-const DEFAULTS = { demo: 'vase', up: 'y', turn: 0, size: 200, mode: 'stacked', thickness: 4, dowel: 6, countA: 6, countB: 5, countR: 6, clearance: 0.2, sw: 600, sh: 400, kerf: 0.15, labels: 1 };
+const DEFAULTS = { demo: 'face', up: 'z', turn: 0, size: 200, mode: 'interlock', thickness: 4, dowel: 6, countA: 6, countB: 5, countR: 6, clearance: 0.2, sw: 600, sh: 400, kerf: 0.15, labels: 1 };
 let P = { ...DEFAULTS };
 function encode(p) { const q = new URLSearchParams(); for (const k of Object.keys(DEFAULTS)) q.set(k, p[k]); return q.toString(); }
 function decode(s) {
@@ -165,31 +165,69 @@ function decode(s) {
 }
 
 /* ---------- sample models ---------- */
+const geomOf = arr => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3)); return g; };
+const bump = (u, v, cu, cv, su, sv) => Math.exp(-(((u - cu) / su) ** 2) - (((v - cv) / sv) ** 2));
 const DEMOS = {
-  vase: () => {   // solid lathe, closed at both ends
-    const pts = [new THREE.Vector2(0, 0)];
-    for (let i = 0; i <= 40; i++) { const t = i / 40; pts.push(new THREE.Vector2(28 + 22 * Math.sin(t * Math.PI * 1.15) - 12 * t + 6 * Math.sin(t * 9), t * 120)); }
-    pts.push(new THREE.Vector2(0, 120));
-    return new THREE.LatheGeometry(pts, 72);
-  },
-  pebble: () => {
-    const g = new THREE.IcosahedronGeometry(50, 6), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const v = new THREE.Vector3().fromBufferAttribute(p, i).normalize();
-      const r = 50 * (1 + 0.18 * Math.sin(v.x * 3 + 1) * Math.cos(v.y * 2.5) + 0.12 * Math.sin(v.z * 4 + v.x * 2) + 0.35 * Math.max(0, v.y) ** 3);
-      p.setXYZ(i, v.x * r * 0.9, v.y * r * 1.15, v.z * r * 0.8);
+  face: { up: 'z', make: () => {   // a head on a neck: nose, brows, eye sockets, cheeks, lips, chin, jaw and ears
+    const NU = 128, NV = 100, VN = -0.78;   // below latitude VN the head turns into the neck
+    const head = (u, v) => {   // u = 0 faces -y (the front), v = latitude
+      const au = Math.abs(u), lo = Math.min(1, Math.max(0, -v / 0.9));
+      const r = 1
+        + 0.30 * bump(u, v, 0, -0.1, 0.12, 0.2) + 0.10 * bump(u, v, 0, -0.27, 0.11, 0.07)   // nose, nose tip
+        - 0.16 * bump(au, v, 0.32, 0.07, 0.13, 0.1)                                         // eye sockets
+        + 0.10 * bump(u, v, 0, 0.22, 0.5, 0.06)                                             // brow
+        + 0.07 * bump(au, v, 0.5, -0.17, 0.18, 0.14)                                        // cheeks
+        + 0.09 * bump(u, v, 0, -0.42, 0.24, 0.06) - 0.06 * bump(u, v, 0, -0.46, 0.22, 0.02) // lips, mouth line
+        + 0.12 * bump(u, v, 0, -0.66, 0.2, 0.1)                                             // chin
+        + 0.13 * bump(au, v, 1.57, 0.0, 0.09, 0.18);                                        // ears
+      const c = Math.cos(v), w = 0.74 * (1 - 0.2 * lo * lo);                                // the jaw narrows
+      return [w * r * c * Math.sin(u) * 72, -0.86 * r * c * Math.cos(u) * 72, Math.sin(v) * r * (v > 0 ? 88 : 96)];
+    };
+    const pt = (i, j) => {
+      const u = -Math.PI + 2 * Math.PI * j / NU, v = -Math.PI / 2 + Math.PI * i / NV;
+      if (v >= VN) return head(u, v);
+      const t = (VN - v) / (VN + Math.PI / 2), h = head(u, VN), z0 = h[2], zb = -150;
+      const neck = [26 * Math.sin(u), -30 * Math.cos(u) + 6];
+      if (t < 0.25) { const k = t / 0.25, e = k * k * (3 - 2 * k); return [h[0] + (neck[0] - h[0]) * e, h[1] + (neck[1] - h[1]) * e, z0 - 18 * k]; }
+      if (t < 0.9) { const k = (t - 0.25) / 0.65; return [neck[0] * (1 + 0.15 * k), neck[1] * (1 + 0.15 * k), z0 - 18 + (zb - z0 + 18) * k]; }
+      const k = 1 - (t - 0.9) / 0.1; return [neck[0] * 1.15 * k, neck[1] * 1.15 * k, zb];   // flat base
+    };
+    const arr = [];
+    for (let i = 0; i < NV; i++) for (let j = 0; j < NU; j++) {
+      const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, (j + 1) % NU), d = pt(i, (j + 1) % NU);
+      arr.push(...a, ...b, ...c, ...a, ...c, ...d);
     }
-    return g;
-  },
-  knot: () => new THREE.TorusKnotGeometry(30, 10, 200, 28),
+    return geomOf(arr);
+  } },
+  knot: { up: 'y', make: () => new THREE.TorusKnotGeometry(30, 10, 200, 28) },
+  wave: { up: 'z', make: () => {   // a wall 240 long, 120 high, its front rippling in waves that drift with height
+    const L = 240, H = 120, nx = 160, nz = 60;
+    const f = (x, z) => 30 + 12 * Math.sin(x / L * Math.PI * 6 + z / H * Math.PI * 1.4) + 5 * Math.sin(x / L * Math.PI * 15 - z / H * Math.PI * 2);
+    const arr = [], P = (x, y, z) => [x, y, z];
+    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+      const x0 = L * i / nx, x1 = L * (i + 1) / nx, z0 = H * k / nz, z1 = H * (k + 1) / nz;
+      const a = P(x0, -f(x0, z0), z0), b = P(x1, -f(x1, z0), z0), c = P(x1, -f(x1, z1), z1), d = P(x0, -f(x0, z1), z1);
+      arr.push(...a, ...b, ...c, ...a, ...c, ...d);                                         // front
+      arr.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0);           // back
+    }
+    for (let i = 0; i < nx; i++) {                                                         // bottom and top
+      const x0 = L * i / nx, x1 = L * (i + 1) / nx;
+      for (const z of [0, H]) arr.push(x0, 0, z, x1, 0, z, x1, -f(x1, z), z, x0, 0, z, x1, -f(x1, z), z, x0, -f(x0, z), z);
+    }
+    for (let k = 0; k < nz; k++) {                                                         // the two ends
+      const z0 = H * k / nz, z1 = H * (k + 1) / nz;
+      for (const x of [0, L]) arr.push(x, 0, z0, x, -f(x, z0), z0, x, -f(x, z1), z1, x, 0, z0, x, -f(x, z1), z1, x, 0, z1);
+    }
+    return geomOf(arr);
+  } },
 };
 if (location.hash.length > 1) P = decode(location.hash.slice(1));
 
 let src = null, fileName = null;   // positions, 3 vertices per triangle
 function setGeom(g) { g = g.index ? g.toNonIndexed() : g; src = g.attributes.position.array; }
 function loadDemo(k) {
-  fileName = null; P.demo = k; P.up = 'y';
-  setGeom(DEMOS[k]());
+  fileName = null; P.demo = k; P.up = DEMOS[k].up;
+  setGeom(DEMOS[k].make());
   $('fname').textContent = 'or drop a file here';
   changed(true);
 }
@@ -205,7 +243,8 @@ function segButtons(id, list, key, label = v => v) {
 }
 segButtons('mode', Object.keys(MODES), 'mode', v => MODES[v]);
 segButtons('up', ['z', 'y', 'x'], 'up', v => v.toUpperCase());
-$('demos').innerHTML = Object.keys(DEMOS).map(k => `<button data-v="${k}">${k}</button>`).join('');
+const DEMO_NAMES = { face: 'face', knot: 'knot', wave: 'wave wall' };
+$('demos').innerHTML = Object.keys(DEMOS).map(k => `<button data-v="${k}">${DEMO_NAMES[k]}</button>`).join('');
 $('demos').onclick = e => { const b = e.target.closest('button'); if (b) loadDemo(b.dataset.v); };
 $('presets').innerHTML = Object.keys(SHEETS).map(k => `<button data-v="${k}">${k}</button>`).join('');
 $('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; [P.sw, P.sh] = SHEETS[b.dataset.v]; changed(); };
@@ -451,9 +490,9 @@ document.addEventListener('drop', e => { e.preventDefault(); drop.classList.remo
 document.addEventListener('keydown', e => { if (e.target.matches('input')) return; if (e.key === 'ArrowLeft') $('prev').click(); if (e.key === 'ArrowRight') $('next').click(); });
 
 resize();
-const keepUp = P.up;
-loadDemo(P.demo in DEMOS ? P.demo : 'vase');
-P.up = keepUp;
+const keepUp = location.hash.length > 1 ? P.up : null;
+loadDemo(P.demo in DEMOS ? P.demo : 'face');
+if (keepUp) P.up = keepUp;
 changed(true);
 requestAnimationFrame(loop);
 window.__slm = { get P() { return P; }, get last() { return last; }, renderer, scene, camera };

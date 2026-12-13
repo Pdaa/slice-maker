@@ -8,7 +8,7 @@ Turn a 3D model into flat parts for a laser cutter or CNC router, then stack or 
 
 **Locally:** `npm run serve`, then http://localhost:8000 (it has to run through a web server because the page uses JavaScript modules).
 
-1. **Model**: open or drop an STL or OBJ, or pick a sample (vase, pebble, knot). The model should be a closed solid.
+1. **Model**: open or drop an STL or OBJ, or pick a sample (face, knot, wave wall). The model should be a closed solid.
 2. **Placement**: which axis is up in the file (STL is usually Z), a turn around the up axis, and the finished height in mm.
 3. **Construction**
    - **Stacked**: horizontal layers, one material thickness each, glued in a stack. Optional dowel holes go through every layer at the two spots that are furthest inside all of them, so the layers line up.
