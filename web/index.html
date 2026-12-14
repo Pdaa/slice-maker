@@ -14,6 +14,7 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono","Courier New",monospace;overflow-x:clip;text-shadow:var(--glow)}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.22) 2px 3px)}
+.stage{position:relative;z-index:10}   /* the preview sits above the scanlines, so it shows without stripes */
 h1,h2{font-family:inherit;font-weight:700;margin:0}
 ::selection{background:var(--acc);color:#000}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -68,7 +69,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .sheet text{fill:var(--mute)!important}
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=1.6.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=1.6.1" } }
 </script>
 </head>
 <body>
@@ -128,16 +129,16 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </section>
 </main>
 
-<script src="clipper.js?v=1.6.0"></script>
-<script src="slice.js?v=1.6.0"></script>
-<script src="head.js?v=1.6.0"></script>
+<script src="clipper.js?v=1.6.1"></script>
+<script src="slice.js?v=1.6.1"></script>
+<script src="head.js?v=1.6.1"></script>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js?v=1.6.0';
-import { STLLoader } from './vendor/STLLoader.js?v=1.6.0';
-import { OBJLoader } from './vendor/OBJLoader.js?v=1.6.0';
+import { OrbitControls } from './vendor/OrbitControls.js?v=1.6.1';
+import { STLLoader } from './vendor/STLLoader.js?v=1.6.1';
+import { OBJLoader } from './vendor/OBJLoader.js?v=1.6.1';
 
-const APP_VERSION = '1.6.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
+const APP_VERSION = '1.6.1';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'v' + APP_VERSION;
 const core = makeSliceCore(ClipperLib);
