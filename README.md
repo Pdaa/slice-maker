@@ -15,4 +15,6 @@ Turn a 3D model into flat parts for a laser cutter or CNC router, then put them 
 4. **Sheet**: pick the sheet size and material thickness, set your laser's kerf, and turn part numbers on or off.
 5. **Download** SVG or DXF at 1:1 in mm. Cut lines are red and part numbers are blue (engrave them or use them as a guide).
 
+**Randomize** scrambles the construction settings (style, turn, thickness, slice counts, dowels) for a quick new look; **Back** undoes it.
+
 **Copy link** saves your settings as a link, but not the model file.

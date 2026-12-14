@@ -115,6 +115,17 @@ const base = { thickness: 4, dowel: 6, countA: 4, countB: 3, countR: 4, clearanc
   const st = core.build(m.tris, m.bounds, { ...base, mode: 'stacked', dowel: 6 });
   ok('head layers', st.parts.length === 50 && st.dowels.length >= 1, `${st.parts.length} layers, ${st.dowels.length} dowels`);
 }
+// randomize stays inside the slider ranges and keeps the model, height and sheet
+{
+  const keep = { demo: 'face', up: 'z', size: 180, sw: 600, sh: 400, kerf: 0.15, labels: 1, mode: 'stacked', turn: 0, thickness: 4, dowel: 6, countA: 6, countB: 5, countR: 6, clearance: 0.2 };
+  for (let i = 0; i < 300; i++) {
+    const p = core.randomParams(keep);
+    ok('random keeps', p.demo === 'face' && p.size === 180 && p.sw === 600 && p.sh === 400 && p.kerf === 0.15 && p.labels === 1, JSON.stringify(p));
+    ok('random ranges', ['stacked', 'interlock', 'radial'].includes(p.mode) && p.turn >= 0 && p.turn <= 345 && p.turn % 15 === 0 &&
+      p.thickness >= 3 && p.thickness <= 6 && p.dowel >= 0 && p.dowel <= 10 && p.countA >= 3 && p.countA <= 12 && p.countB >= 3 && p.countB <= 12 &&
+      p.countR >= 3 && p.countR <= 10 && p.clearance >= 0.1 && p.clearance <= 0.4, JSON.stringify(p));
+  }
+}
 // the version number agrees everywhere
 const pkg = JSON.parse(readFileSync(__dirname + '/../package.json', 'utf8')).version;
 const html = readFileSync(__dirname + '/../web/index.html', 'utf8');

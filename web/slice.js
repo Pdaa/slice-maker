@@ -398,6 +398,23 @@ function makeSliceCore(ClipperLib) {
     return L.join('\n');
   }
 
-  return { S, prepare, bounds, sliceLoops, toPaths, rayIntervals, build, shapes, layout, sheetSVG, sheetDXF, placer };
+  // ---------- randomize ----------
+  // New construction settings; the model, height, sheet, kerf and labels in `keep` stay as they are.
+  function randomParams(keep, rnd = Math.random) {
+    const pick = a => a[Math.floor(rnd() * a.length)];
+    const between = (a, b, step) => Math.round((a + rnd() * (b - a)) / step) * step;
+    const p = { ...keep };
+    p.mode = pick(['stacked', 'interlock', 'interlock', 'radial']);
+    p.turn = between(0, 345, 15);
+    p.thickness = pick([3, 3, 4, 4, 5, 6]);
+    p.dowel = rnd() < 0.3 ? 0 : between(4, 10, 1);
+    p.countA = between(3, 12, 1);
+    p.countB = between(3, 12, 1);
+    p.countR = between(3, 10, 1);
+    p.clearance = +between(0.1, 0.4, 0.05).toFixed(2);
+    return p;
+  }
+
+  return { S, prepare, bounds, sliceLoops, toPaths, rayIntervals, build, shapes, layout, sheetSVG, sheetDXF, placer, randomParams };
 }
 if (typeof module !== 'undefined') module.exports = makeSliceCore;

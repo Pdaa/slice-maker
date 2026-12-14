@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.7.0 — 2026-12-14
+- Randomize button: scrambles the construction (style, turn, material thickness, slice and fin counts, dowel holes, slot play) and keeps the model, height and sheet. Back goes to the settings before.
+
 ## v1.6.1 — 2026-12-14
 - The preview no longer has the scanline stripes; the rest of the page keeps them.
 
