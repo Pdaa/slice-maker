@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.9.0 — 2026-12-14
+- Radial rebuilt: fins around an open centre, locked together by horizontal rings. Every fin-ring crossing is a half-lap joint (the ring's slot opens outwards, the fin's slot towards the centre), labelled on both parts, with dog-bone or T-bone corners if chosen.
+- New sliders: rings (1–12) and centre hole (auto keeps the fins clear of each other).
+- Assembly steps: rings first, then each fin slides in towards the middle. Spread out pushes the fins outwards.
+
 ## v1.8.0 — 2026-12-14
 - Tilt: change the slice direction by tilting the model.
 - Flat base: sink the model below the bed to cut a flat bottom.

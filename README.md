@@ -11,7 +11,7 @@ Turn a 3D model into flat parts for a laser cutter or CNC router, then put them 
 3. **Construction**:
    - *Stacked*: flat layers glued on top of each other, with optional dowel holes to line them up. *Hollow wall* keeps only a rim in the middle layers.
    - *Interlocked*: two sets of slices that slot together like an egg crate.
-   - *Radial*: fins around the centre that slot together.
+   - *Radial*: fins around the centre, locked by horizontal rings. Put the rings in place, then slide each fin in towards the middle.
    - For a CNC router, choose *dog-bone* or *T-bone* corners and your bit size.
 4. **Sheet**: pick the sheet size and material thickness, set your laser's kerf, and turn part numbers on or off.
 5. **Assemble**: press *Play* or drag the slider to see the parts go together one by one. Each slot is labelled with the part that fits in it.

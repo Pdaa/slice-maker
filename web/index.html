@@ -72,7 +72,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .sheet text{fill:var(--mute)!important}
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=1.8.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=1.9.0" } }
 </script>
 </head>
 <body>
@@ -101,7 +101,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <div class="row" data-show="stacked"><span>Dowel Ø</span><input type="range" data-k="dowel" min="0" max="20" step="0.5" data-u="off"><output></output></div>
     <div class="row" data-show="interlock"><span>Front-back</span><input type="range" data-k="countA" min="1" max="40" step="1"><output></output></div>
     <div class="row" data-show="interlock"><span>Left-right</span><input type="range" data-k="countB" min="1" max="40" step="1"><output></output></div>
-    <div class="row" data-show="radial"><span>Fins</span><input type="range" data-k="countR" min="2" max="24" step="1"><output></output></div>
+    <div class="row" data-show="radial"><span>Fins</span><input type="range" data-k="countR" min="3" max="24" step="1"><output></output></div>
+    <div class="row" data-show="radial"><span>Rings</span><input type="range" data-k="countZ" min="1" max="12" step="1"><output></output></div>
+    <div class="row" data-show="radial"><span>Centre hole</span><input type="range" data-k="hole" min="0" max="60" step="1" data-u="auto"><output></output></div>
     <div class="row" data-show="interlock radial"><span>Slot play</span><input type="range" data-k="clearance" min="0" max="1" step="0.05" data-u="mm2"><output></output></div>
     <div class="row" data-show="interlock radial"><span>Corners</span><span></span><span></span></div>
     <div class="seg" data-show="interlock radial" id="relief"></div>
@@ -142,16 +144,16 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </section>
 </main>
 
-<script src="clipper.js?v=1.8.0"></script>
-<script src="slice.js?v=1.8.0"></script>
-<script src="head.js?v=1.8.0"></script>
+<script src="clipper.js?v=1.9.0"></script>
+<script src="slice.js?v=1.9.0"></script>
+<script src="head.js?v=1.9.0"></script>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js?v=1.8.0';
-import { STLLoader } from './vendor/STLLoader.js?v=1.8.0';
-import { OBJLoader } from './vendor/OBJLoader.js?v=1.8.0';
+import { OrbitControls } from './vendor/OrbitControls.js?v=1.9.0';
+import { STLLoader } from './vendor/STLLoader.js?v=1.9.0';
+import { OBJLoader } from './vendor/OBJLoader.js?v=1.9.0';
 
-const APP_VERSION = '1.8.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
+const APP_VERSION = '1.9.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'v' + APP_VERSION;
 const core = makeSliceCore(ClipperLib);
@@ -162,10 +164,10 @@ const MODES = { stacked: 'stacked', interlock: 'interlocked', radial: 'radial' }
 const HINTS = {
   stacked: 'Horizontal layers, glued in a stack. Dowel holes line them up.',
   interlock: 'Two sets of vertical slices that slot together like an egg crate.',
-  radial: 'Vertical fins around the centre line. Slot them in from R1 upwards.'
+  radial: 'Fins around the centre, locked by horizontal rings. Put the rings in place, then slide each fin in towards the middle.'
 };
 const SHEETS = { '600×400': [600, 400], '300×200': [300, 200], '1000×600': [1000, 600], '1220×2440': [1220, 2440], 'A4': [297, 210] };
-const DEFAULTS = { demo: 'face', up: 'z', tilt: 0, turn: 0, size: 200, sink: 0, mode: 'interlock', thickness: 4, hollow: 0, dowel: 6, countA: 6, countB: 5, countR: 6, clearance: 0.2, relief: 'none', tool: 3, sw: 600, sh: 400, kerf: 0.15, labels: 1 };
+const DEFAULTS = { demo: 'face', up: 'z', tilt: 0, turn: 0, size: 200, sink: 0, mode: 'interlock', thickness: 4, hollow: 0, dowel: 6, countA: 6, countB: 5, countR: 6, countZ: 3, hole: 0, clearance: 0.2, relief: 'none', tool: 3, sw: 600, sh: 400, kerf: 0.15, labels: 1 };
 const RELIEF = { none: 'square', dogbone: 'dog-bone', tbone: 'T-bone' };
 let P = { ...DEFAULTS };
 function encode(p) { const q = new URLSearchParams(); for (const k of Object.keys(DEFAULTS)) q.set(k, p[k]); return q.toString(); }
@@ -246,6 +248,7 @@ function fmt(k, v, u) {
   if (u === 'mm2') return v.toFixed(2) + ' mm';
   if (u === '°') return v + '°';
   if (u === 'off') return v ? v + ' mm' : 'off';
+  if (u === 'auto') return v ? 'Ø ' + v * 2 + ' mm' : 'auto';
   return String(v);
 }
 for (const s of sliders) s.addEventListener('input', () => { P[s.dataset.k] = +s.value; changed(s.dataset.k === 'size'); });
@@ -324,9 +327,9 @@ function partMatrix(p, i, n, t, spread) {   // places a flat part (drawn in its 
   if (p.axis === 2) M.makeTranslation(0, 0, p.pos * gap);
   else if (p.axis === 0) { M.makeBasis(new V(0, 1, 0), new V(0, 0, 1), new V(1, 0, 0)); M.setPosition(p.pos * gap - t / 2, 0, 0); }
   else if (p.axis === 1) { M.makeBasis(new V(1, 0, 0), new V(0, 0, 1), new V(0, -1, 0)); M.setPosition(0, p.pos * gap + t / 2, 0); }
-  else {
-    const c = Math.cos(p.pos), s = Math.sin(p.pos), up = spread ? (i / n) * last.model.dims[2] * 0.9 : 0;
-    M.makeBasis(new V(-s, c, 0), new V(0, 0, 1), new V(c, s, 0)); M.setPosition(-c * t / 2, -s * t / 2, up);
+  else {   // a radial fin: u runs outwards along (c, s), v is up
+    const c = p.c, s = p.s, out = spread ? Math.max(...last.model.dims) * 0.35 : 0;
+    M.makeBasis(new V(c, s, 0), new V(0, 0, 1), new V(s, -c, 0)); M.setPosition(-s * t / 2 + c * out, c * t / 2 + s * out, 0);
   }
   return M;
 }
@@ -364,7 +367,12 @@ function animateStep(dt) {
   if (step && dropT < 1) {   // the newest part slides in from above
     dropT = Math.min(1, dropT + dt * 2.5);
     const m = partsG.children.find(c => c.userData.i === step - 1);
-    if (m) { const e = 1 - (1 - dropT) ** 3, lift = (1 - e) * Math.max(30, last.model.dims[2] * 0.35); m.matrix.copy(m.userData.home); m.matrix.elements[14] += lift; }
+    if (m) {
+      const e = 1 - (1 - dropT) ** 3, lift = (1 - e) * Math.max(30, last.model.dims[2] * 0.35), p = last.res.parts[step - 1];
+      m.matrix.copy(m.userData.home);
+      if (p.axis === 'r') { m.matrix.elements[12] += p.c * lift; m.matrix.elements[13] += p.s * lift; }   // fins slide in from outside
+      else m.matrix.elements[14] += lift;
+    }
   }
 }
 
@@ -401,7 +409,7 @@ for (const id of ['ghost', 'spread']) $(id).onclick = () => { const b = $(id); b
 let last = null, page = 0;
 function opts() {
   return {
-    mode: P.mode, thickness: Math.max(0.3, P.thickness), dowel: P.dowel, countA: P.countA, countB: P.countB, countR: P.countR,
+    mode: P.mode, thickness: Math.max(0.3, P.thickness), dowel: P.dowel, countA: P.countA, countB: P.countB, countR: P.countR, countZ: P.countZ, hole: P.hole,
     clearance: P.clearance, hollow: P.hollow, relief: P.relief, tool: P.tool, kerf: P.kerf, labels: !!P.labels, sheet: { w: P.sw, h: P.sh, margin: 5, gap: 3 }
   };
 }
@@ -419,9 +427,11 @@ function stats() {
   const area = res.parts.reduce((s, p) => s + p.area, 0) / 1e6;
   const cut = res.parts.reduce((s, p) => s + p.cut.reduce((a, q) => { let L = 0; for (let i = 0; i < q.length; i++) { const u = q[i], v = q[(i + 1) % q.length]; L += Math.hypot(u.X - v.X, u.Y - v.Y); } return a + L; }, 0), 0) / core.S / 1000;
   $('dims').textContent = `${model.dims.map(d => d.toFixed(0)).join(' × ')} mm`;
-  $('legend').textContent = `${res.parts.length} ${P.mode === 'stacked' ? 'layers' : P.mode === 'radial' ? 'fins' : 'slices'}`;
+  const nR = res.parts.filter(p => p.axis === 'r').length;
+  const what = P.mode === 'stacked' ? `${res.parts.length} layers` : P.mode === 'radial' ? `${res.parts.length - nR} rings · ${nR} fins` : `${res.parts.length} slices`;
+  $('legend').textContent = what;
   $('stats').innerHTML =
-    `size <b>${model.dims.map(d => d.toFixed(0)).join(' × ')} mm</b> · <b>${res.parts.length}</b> ${P.mode === 'stacked' ? 'layers' : 'slices'} · <b>${pieces}</b> pieces to cut<br>` +
+    `size <b>${model.dims.map(d => d.toFixed(0)).join(' × ')} mm</b> · <b>${what}</b> · <b>${pieces}</b> pieces to cut<br>` +
     `<b>${sheets.length}</b> sheet${sheets.length === 1 ? '' : 's'} of ${o.sheet.w} × ${o.sheet.h} mm · material <b>${area.toFixed(2)} m²</b> at ${o.thickness} mm · cut length <b>${cut.toFixed(1)} m</b>` +
     (res.dowels.length ? ` · <b>${res.dowels.length}</b> dowel${res.dowels.length > 1 ? 's' : ''} of ${o.dowel} mm × ${model.dims[2].toFixed(0)} mm` : '');
   const w = [];
@@ -430,7 +440,6 @@ function stats() {
   if (!res.parts.length) w.push('No slices came out. Check the up axis, and that the model is a closed solid.');
   if (P.mode !== 'stacked' && P.relief !== 'none' && P.tool > P.thickness + P.clearance) w.push(`The ${P.tool} mm bit is wider than the ${(P.thickness + P.clearance).toFixed(2)} mm slots, so it cannot cut them.`);
   if (P.mode === 'stacked' && P.hollow > 0 && !res.hollowed) w.push('Nothing was hollowed: the wall is thicker than the layers are wide.');
-  if (P.mode === 'radial' && P.countR > 8) w.push('Many fins: the centre slots get wide and the fins weak near the middle.');
   $('warns').innerHTML = w.map(s => `<div class="warn">${s}</div>`).join('');
 }
 function drawSheet() {

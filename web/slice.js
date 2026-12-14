@@ -287,39 +287,69 @@ function makeSliceCore(ClipperLib) {
     return { parts: [...A, ...B].filter(p => p.paths.length), dowels: [] };
   }
 
-  // radial: vertical planes through the centre axis, notched where they meet a centre hub
-  // (kept simple: half-planes rotated about Z, each one a separate profile in (r,z))
+  // where a ray from the origin along (c, s) is inside the paths: [[r0, r1], ...]
+  function rayInside(paths, c, s) {
+    const ts = [];
+    for (const p of paths) for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const ax = p[j].X / S, ay = p[j].Y / S, bx = p[i].X / S, by = p[i].Y / S;
+      const ex = bx - ax, ey = by - ay, den = c * ey - s * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = (ax * ey - ay * ex) / den, k = (ax * s - ay * c) / den;   // ray length t, edge fraction k
+      if (t > 0 && k >= 0 && k < 1) ts.push(t);
+    }
+    ts.sort((x, y) => x - y);
+    const out = [];
+    let r0 = inside(paths, 0, 0) ? 0 : null;
+    for (const t of ts) { if (r0 === null) r0 = t; else { out.push([r0, t]); r0 = null; } }
+    return out;
+  }
+  const rotRect = (c, s, r0, r1, w) => [[[r0, -w], [r1, -w], [r1, w], [r0, w]].map(([u, v]) => ({ X: Math.round((u * c - v * s) * S), Y: Math.round((u * s + v * c) * S) }))];
+
+  // radial: fins standing around the centre line, held by horizontal rings.
+  // Each fin-ring crossing is a half-lap joint: the ring's slot opens to the outside, the fin's slot opens to the centre,
+  // so the rings go on first and every fin slides in towards the middle.
   function buildRadial(tris, b, o) {
-    const n = o.countR, parts = [];
+    const n = o.countR, m = Math.max(1, o.countZ || 3), t = o.thickness, slot = t + (o.clearance || 0);
+    const tr = (o.tool || 0) / 2, fs = Math.min(5, Math.max(2.5, slot)), fl = b.min[2];
+    // open centre, wide enough that the fins do not touch each other there
+    const hole = o.hole > 0 ? o.hole : Math.max(4, Math.ceil((slot / 2) / Math.sin(Math.PI / n) + 2));
+    const fins = [], rings = [];
     for (let i = 0; i < n; i++) {
-      const a = Math.PI * i / n, ca = Math.cos(a), sa = Math.sin(a);
-      // rotate mesh so the plane is x=0, then take x-normal slice -> (y,z)
-      const r = new Float64Array(tris.length);
+      const a = 2 * Math.PI * i / n, ca = Math.cos(a), sa = Math.sin(a);
+      const r = new Float64Array(tris.length);   // turn the mesh so this fin's direction is +x
       for (let k = 0; k < tris.length; k += 3) {
         const x = tris[k], y = tris[k + 1];
         r[k] = x * ca + y * sa; r[k + 1] = -x * sa + y * ca; r[k + 2] = tris[k + 2];
       }
-      let paths = floorCut(toPaths(sliceLoops(r, 0, 1.234e-5)), b.min[2]);
-      if (!paths.length) continue;
-      parts.push({ label: 'R' + (parts.length + 1), axis: 'r', pos: a, paths, marks: [], warn: [] });
+      const paths = diff(floorCut(toPaths(sliceLoops(r, 1, 1.234e-5)), fl), rect(-1e5, -1e5, hole, 1e5));
+      fins.push({ label: 'R' + (i + 1), axis: 'r', pos: a, paths, marks: [], warn: [], c: ca, s: sa });
     }
-    // fins slot together on the centre axis: fin i keeps the centre only in its own height band,
-    // so they drop in one after another (R1 first)
-    const t = o.thickness;
-    if (n > 1) {
-      parts.forEach((p, i) => {
-        const bb = pathBounds(p.paths), H = bb.y1 - bb.y0;
-        // each fin gets a centre notch covering its own share of the height
-        const z0 = bb.y0 + H * i / n, z1 = bb.y0 + H * (i + 1) / n;
-        // centre strip removed outside the fin's own band; width covers fins crossing at the smallest angle
-        const th = Math.PI / n, w = ((t + (o.clearance || 0)) * (1 + Math.cos(th)) / Math.sin(th)) / 2;
-        const cut = [], tr = (o.tool || 0) / 2;
-        if (z0 > bb.y0) cut.push(...rect(-w, bb.y0 - 5, w, z0), ...relief(-w, w, z0, -1, o.relief, tr));
-        if (z1 < bb.y1) cut.push(...rect(-w, z1, w, bb.y1 + 5), ...relief(-w, w, z1, 1, o.relief, tr));
-        p.paths = diff(p.paths, cut);
-      });
+    const H = b.max[2] - fl;
+    for (let k = 0; k < m; k++) {
+      const zc = fl + H * (k + 1) / (m + 1);
+      const paths = diff(toPaths(sliceLoops(tris, 2, zc + 1.234e-5)), circle(0, 0, hole, 48));
+      rings.push({ label: 'Z' + (k + 1), axis: 2, pos: zc - t / 2, zc, paths, marks: [], warn: [] });
     }
-    return { parts, dowels: [] };
+    const cutF = fins.map(() => []), cutZ = rings.map(() => []), margin = Math.max(3, t * 3);
+    fins.forEach((f, i) => rings.forEach((z, k) => {
+      if (!f.paths.length || !z.paths.length) return;
+      for (const [r0, r1] of rayInside(z.paths, f.c, f.s)) {
+        if (r1 - r0 < 2 * t) continue;
+        const rm = (r0 + r1) / 2;
+        // fin (u = r, v = z): slot from the inner end out to the middle
+        cutF[i].push(...rect(r0 - margin, z.zc - slot / 2, rm, z.zc + slot / 2), ...relief(z.zc - slot / 2, z.zc + slot / 2, rm, -1, o.relief, tr).map(p => p.map(q => ({ X: q.Y, Y: q.X }))));
+        // ring: slot from the outer edge in to the middle, along the fin's direction
+        cutZ[k].push(...rotRect(f.c, f.s, rm, r1 + margin, slot / 2));
+        if (tr && o.relief && o.relief !== 'none') for (const q of relief(-slot / 2, slot / 2, rm, 1, o.relief, tr))
+          cutZ[k].push(q.map(pt => { const v = pt.X / S, u = pt.Y / S; return { X: Math.round((u * f.c - v * f.s) * S), Y: Math.round((u * f.s + v * f.c) * S) }; }));
+        f.marks.push({ u: rm + fs * 0.9 + tr, v: z.zc, text: z.label, size: fs });
+        const lr = rm - fs * 0.9 - tr;
+        z.marks.push({ u: lr * f.c, v: lr * f.s, text: f.label, size: fs });
+      }
+    }));
+    fins.forEach((f, i) => { if (cutF[i].length) f.paths = diff(f.paths, cutF[i]); });
+    rings.forEach((z, k) => { if (cutZ[k].length) z.paths = diff(z.paths, cutZ[k]); });
+    return { parts: [...rings, ...fins].filter(p => p.paths.length), dowels: [], hole };
   }
 
   function build(tris, b, o) {
@@ -453,6 +483,7 @@ function makeSliceCore(ClipperLib) {
     p.countA = between(3, 12, 1);
     p.countB = between(3, 12, 1);
     p.countR = between(3, 10, 1);
+    p.countZ = between(2, 5, 1);
     p.clearance = +between(0.1, 0.4, 0.05).toFixed(2);
     return p;
   }

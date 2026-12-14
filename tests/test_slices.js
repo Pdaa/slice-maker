@@ -68,12 +68,19 @@ const base = { thickness: 4, dowel: 6, countA: 4, countB: 3, countR: 4, clearanc
   for (const p of A) ok('A slots ' + p.label, Math.abs(area(p.paths) - (80 * 60 - 3 * slot)) < 1, area(p.paths));
   for (const p of B) ok('B slots ' + p.label, Math.abs(area(p.paths) - (100 * 60 - 4 * slot)) < 1, area(p.paths));
 }
-// radial on a sphere: the right number of fins, each in one piece
+// radial on a sphere: fins and rings, every crossing a half-lap joint, labelled on both parts
 {
   const m = core.prepare(sphere(50), { up: 'z', size: 100 });
-  const r = core.build(m.tris, m.bounds, { ...base, mode: 'radial' });
-  ok('radial fins', r.parts.length === 4, r.parts.length);
-  for (const p of r.parts) ok('fin in one piece ' + p.label, p.islands.length === 1, p.islands.length);
+  const r = core.build(m.tris, m.bounds, { ...base, mode: 'radial', countR: 6, countZ: 3 });
+  const fins = r.parts.filter(p => p.axis === 'r'), rings = r.parts.filter(p => p.axis === 2);
+  ok('radial counts', fins.length === 6 && rings.length === 3, `${fins.length} fins, ${rings.length} rings`);
+  for (const p of fins) ok('fin in one piece ' + p.label, p.islands.length === 1 && p.islands[0].marks.length === 3, p.islands.length);
+  for (const p of rings) {
+    const sh = core.shapes(p.paths);
+    ok('ring in one piece with a centre hole ' + p.label, sh.length === 1 && sh[0].holes.length === 1, JSON.stringify(sh.map(x => x.holes.length)));
+    ok('ring slots ' + p.label, p.islands[0].marks.length === 6, p.islands[0].marks.length);
+  }
+  ok('fins clear of each other', r.hole >= (4.2 / 2) / Math.sin(Math.PI / 6), r.hole);
 }
 // kerf grows each outline by half the kerf
 {
@@ -145,13 +152,13 @@ const base = { thickness: 4, dowel: 6, countA: 4, countB: 3, countR: 4, clearanc
 }
 // randomize stays inside the slider ranges and keeps the model, height and sheet
 {
-  const keep = { demo: 'face', up: 'z', size: 180, sw: 600, sh: 400, kerf: 0.15, labels: 1, mode: 'stacked', turn: 0, thickness: 4, dowel: 6, countA: 6, countB: 5, countR: 6, clearance: 0.2 };
+  const keep = { demo: 'face', up: 'z', size: 180, sw: 600, sh: 400, kerf: 0.15, labels: 1, mode: 'stacked', turn: 0, thickness: 4, dowel: 6, countA: 6, countB: 5, countR: 6, countZ: 3, clearance: 0.2 };
   for (let i = 0; i < 300; i++) {
     const p = core.randomParams(keep);
     ok('random keeps', p.demo === 'face' && p.size === 180 && p.sw === 600 && p.sh === 400 && p.kerf === 0.15 && p.labels === 1, JSON.stringify(p));
     ok('random ranges', ['stacked', 'interlock', 'radial'].includes(p.mode) && p.turn >= 0 && p.turn <= 345 && p.turn % 15 === 0 &&
       p.thickness >= 3 && p.thickness <= 6 && p.dowel >= 0 && p.dowel <= 10 && p.countA >= 3 && p.countA <= 12 && p.countB >= 3 && p.countB <= 12 &&
-      p.countR >= 3 && p.countR <= 10 && p.clearance >= 0.1 && p.clearance <= 0.4, JSON.stringify(p));
+      p.countR >= 3 && p.countR <= 10 && p.countZ >= 2 && p.countZ <= 5 && p.clearance >= 0.1 && p.clearance <= 0.4, JSON.stringify(p));
   }
 }
 // the version number agrees everywhere
