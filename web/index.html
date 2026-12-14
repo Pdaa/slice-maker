@@ -55,6 +55,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .legend{position:absolute;right:14px;top:10px;font-size:13px;color:var(--mute);pointer-events:none}
 .bar{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;padding:12px 0}
 .rand{border-color:var(--acc)}
+.asm{grid-template-columns:auto minmax(0,1fr) 13em;margin:0 0 10px}
+.asm output{text-align:left}
 .dl{background:var(--acc);color:#000;border-color:var(--acc);font-weight:700;padding:10px 18px;text-shadow:none;box-shadow:var(--glow)}
 .dl::before{content:"[ "}.dl::after{content:" ]"}
 .stats{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;line-height:1.7}
@@ -70,7 +72,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .sheet text{fill:var(--mute)!important}
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=1.7.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=1.8.0" } }
 </script>
 </head>
 <body>
@@ -86,25 +88,31 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <div class="grp"><h2>Placement</h2>
     <div class="row"><span>Up axis</span><div class="seg" id="up"></div><span></span></div>
     <div class="row"><span>Turn</span><input type="range" data-k="turn" min="0" max="345" step="15" data-u="°"><output></output></div>
+    <div class="row"><span>Tilt</span><input type="range" data-k="tilt" min="-90" max="90" step="5" data-u="°"><output></output></div>
     <div class="row"><span>Height</span><input type="range" data-k="size" min="30" max="1500" step="5" data-u="mm"><output></output></div>
+    <div class="row"><span>Flat base</span><input type="range" data-k="sink" min="0" max="80" step="1" data-u="off"><output></output></div>
     <p class="note" id="dims"></p>
   </div>
   <div class="grp"><h2>Construction</h2>
     <div class="seg" id="mode"></div>
     <p class="note" id="modehint"></p>
     <div class="row"><span>Material</span><input type="range" data-k="thickness" min="0.5" max="20" step="0.5" data-u="mm"><output></output></div>
+    <div class="row" data-show="stacked"><span>Hollow wall</span><input type="range" data-k="hollow" min="0" max="40" step="1" data-u="off"><output></output></div>
     <div class="row" data-show="stacked"><span>Dowel Ø</span><input type="range" data-k="dowel" min="0" max="20" step="0.5" data-u="off"><output></output></div>
     <div class="row" data-show="interlock"><span>Front-back</span><input type="range" data-k="countA" min="1" max="40" step="1"><output></output></div>
     <div class="row" data-show="interlock"><span>Left-right</span><input type="range" data-k="countB" min="1" max="40" step="1"><output></output></div>
     <div class="row" data-show="radial"><span>Fins</span><input type="range" data-k="countR" min="2" max="24" step="1"><output></output></div>
     <div class="row" data-show="interlock radial"><span>Slot play</span><input type="range" data-k="clearance" min="0" max="1" step="0.05" data-u="mm2"><output></output></div>
+    <div class="row" data-show="interlock radial"><span>Corners</span><span></span><span></span></div>
+    <div class="seg" data-show="interlock radial" id="relief"></div>
+    <div class="row" data-show="interlock radial" id="toolrow"><span>Bit Ø</span><input type="range" data-k="tool" min="1" max="12" step="0.5" data-u="mm"><output></output></div>
   </div>
   <div class="grp"><h2>Sheet</h2>
     <div class="seg" id="presets"></div>
     <div class="row"><span>Width</span><input type="range" data-k="sw" min="100" max="2500" step="10" data-u="mm"><output></output></div>
     <div class="row"><span>Height</span><input type="range" data-k="sh" min="100" max="2500" step="10" data-u="mm"><output></output></div>
     <div class="row"><span>Kerf</span><input type="range" data-k="kerf" min="0" max="0.5" step="0.01" data-u="mm2"><output></output></div>
-    <label class="chk"><input type="checkbox" id="labels" checked> Engrave part numbers</label>
+    <label class="chk"><input type="checkbox" id="labels" checked> Engrave part numbers and slot labels</label>
   </div>
 </section>
 <section class="stagecol">
@@ -117,8 +125,10 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <button class="btn" id="spin" aria-pressed="true">Turntable</button>
     <span style="flex:1"></span>
     <button class="btn" id="link">Copy link</button>
+    <button class="btn" id="dlstl">STL 3D</button>
     <button class="btn dl" id="dlall">Download SVG</button>
   </div>
+  <div class="row asm"><button class="btn" id="play" aria-pressed="false">Play</button><input type="range" id="step" min="0" max="1" step="1" value="0" aria-label="Assembly step"><output id="stepinfo">all parts</output></div>
   <div class="stats" id="stats"></div>
   <div class="stats" id="warns"></div>
   <div class="sheets">
@@ -132,16 +142,16 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </section>
 </main>
 
-<script src="clipper.js?v=1.7.0"></script>
-<script src="slice.js?v=1.7.0"></script>
-<script src="head.js?v=1.7.0"></script>
+<script src="clipper.js?v=1.8.0"></script>
+<script src="slice.js?v=1.8.0"></script>
+<script src="head.js?v=1.8.0"></script>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js?v=1.7.0';
-import { STLLoader } from './vendor/STLLoader.js?v=1.7.0';
-import { OBJLoader } from './vendor/OBJLoader.js?v=1.7.0';
+import { OrbitControls } from './vendor/OrbitControls.js?v=1.8.0';
+import { STLLoader } from './vendor/STLLoader.js?v=1.8.0';
+import { OBJLoader } from './vendor/OBJLoader.js?v=1.8.0';
 
-const APP_VERSION = '1.7.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
+const APP_VERSION = '1.8.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'v' + APP_VERSION;
 const core = makeSliceCore(ClipperLib);
@@ -155,7 +165,8 @@ const HINTS = {
   radial: 'Vertical fins around the centre line. Slot them in from R1 upwards.'
 };
 const SHEETS = { '600×400': [600, 400], '300×200': [300, 200], '1000×600': [1000, 600], '1220×2440': [1220, 2440], 'A4': [297, 210] };
-const DEFAULTS = { demo: 'face', up: 'z', turn: 0, size: 200, mode: 'interlock', thickness: 4, dowel: 6, countA: 6, countB: 5, countR: 6, clearance: 0.2, sw: 600, sh: 400, kerf: 0.15, labels: 1 };
+const DEFAULTS = { demo: 'face', up: 'z', tilt: 0, turn: 0, size: 200, sink: 0, mode: 'interlock', thickness: 4, hollow: 0, dowel: 6, countA: 6, countB: 5, countR: 6, clearance: 0.2, relief: 'none', tool: 3, sw: 600, sh: 400, kerf: 0.15, labels: 1 };
+const RELIEF = { none: 'square', dogbone: 'dog-bone', tbone: 'T-bone' };
 let P = { ...DEFAULTS };
 function encode(p) { const q = new URLSearchParams(); for (const k of Object.keys(DEFAULTS)) q.set(k, p[k]); return q.toString(); }
 function decode(s) {
@@ -164,7 +175,7 @@ function decode(s) {
     if (!q.has(k)) continue;
     const v = q.get(k), d = DEFAULTS[k];
     if (typeof d === 'number') { const n = Number(v); if (Number.isFinite(n)) p[k] = n; }
-    else if ((k === 'mode' && v in MODES) || (k === 'up' && 'xyz'.includes(v) && v.length === 1) || (k === 'demo' && v in DEMOS)) p[k] = v;
+    else if ((k === 'mode' && v in MODES) || (k === 'relief' && v in RELIEF) || (k === 'up' && 'xyz'.includes(v) && v.length === 1) || (k === 'demo' && v in DEMOS)) p[k] = v;
   }
   return p;
 }
@@ -221,6 +232,7 @@ function segButtons(id, list, key, label = v => v) {
 }
 segButtons('mode', Object.keys(MODES), 'mode', v => MODES[v]);
 segButtons('up', ['z', 'y', 'x'], 'up', v => v.toUpperCase());
+segButtons('relief', Object.keys(RELIEF), 'relief', v => RELIEF[v]);
 const DEMO_NAMES = { face: 'face', knot: 'knot', wave: 'wave wall' };
 $('demos').innerHTML = Object.keys(DEMOS).map(k => `<button data-v="${k}">${DEMO_NAMES[k]}</button>`).join('');
 $('demos').onclick = e => { const b = e.target.closest('button'); if (b) loadDemo(b.dataset.v); };
@@ -241,7 +253,8 @@ $('labels').addEventListener('change', () => { P.labels = $('labels').checked ? 
 
 function syncUI() {
   for (const s of sliders) { s.value = P[s.dataset.k]; s.nextElementSibling.textContent = fmt(s.dataset.k, P[s.dataset.k], s.dataset.u); }
-  for (const [id, key] of [['mode', 'mode'], ['up', 'up']]) for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === P[key]);
+  $('toolrow').classList.toggle('hide', P.relief === 'none' || P.mode === 'stacked');
+  for (const [id, key] of [['mode', 'mode'], ['up', 'up'], ['relief', 'relief']]) for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === P[key]);
   for (const b of $('demos').children) b.setAttribute('aria-pressed', !fileName && b.dataset.v === P.demo);
   for (const b of $('presets').children) { const [w, h] = SHEETS[b.dataset.v]; b.setAttribute('aria-pressed', w === P.sw && h === P.sh); }
   for (const r of document.querySelectorAll('[data-show]')) r.classList.toggle('hide', !r.dataset.show.split(' ').includes(P.mode));
@@ -295,23 +308,66 @@ function draw3D() {
     const m = new THREE.Mesh(geo, p.axis === 1 || (p.axis !== 0 && i % 2) ? matB : matA);
     m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), edgeM));
     m.matrixAutoUpdate = false;
-    const M = new THREE.Matrix4(), gap = spread ? 1.7 : 1;
-    if (p.axis === 2) M.makeTranslation(0, 0, p.pos * gap);
-    else if (p.axis === 0) { M.makeBasis(new V(0, 1, 0), new V(0, 0, 1), new V(1, 0, 0)); M.setPosition(p.pos * gap - t / 2, 0, 0); }
-    else if (p.axis === 1) { M.makeBasis(new V(1, 0, 0), new V(0, 0, 1), new V(0, -1, 0)); M.setPosition(0, p.pos * gap + t / 2, 0); }
-    else {
-      const c = Math.cos(p.pos), s = Math.sin(p.pos), up = spread ? (i / n) * model.dims[2] * 0.9 : 0;
-      M.makeBasis(new V(-s, c, 0), new V(0, 0, 1), new V(c, s, 0)); M.setPosition(-c * t / 2, -s * t / 2, up);
-    }
-    m.matrix.copy(M);
+    m.matrix.copy(partMatrix(p, i, n, t, spread));
+    m.userData = { i, label: p.label, home: m.matrix.clone(), mat: m.material };
     partsG.add(m);
   });
+  showStep();
   if ($('ghost').getAttribute('aria-pressed') === 'true') {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(model.tris), 3));
     ghostG.add(new THREE.Mesh(g, ghostM));
   }
 }
+function partMatrix(p, i, n, t, spread) {   // places a flat part (drawn in its own u, v plane) into the model
+  const V = THREE.Vector3, M = new THREE.Matrix4(), gap = spread ? 1.7 : 1;
+  if (p.axis === 2) M.makeTranslation(0, 0, p.pos * gap);
+  else if (p.axis === 0) { M.makeBasis(new V(0, 1, 0), new V(0, 0, 1), new V(1, 0, 0)); M.setPosition(p.pos * gap - t / 2, 0, 0); }
+  else if (p.axis === 1) { M.makeBasis(new V(1, 0, 0), new V(0, 0, 1), new V(0, -1, 0)); M.setPosition(0, p.pos * gap + t / 2, 0); }
+  else {
+    const c = Math.cos(p.pos), s = Math.sin(p.pos), up = spread ? (i / n) * last.model.dims[2] * 0.9 : 0;
+    M.makeBasis(new V(-s, c, 0), new V(0, 0, 1), new V(c, s, 0)); M.setPosition(-c * t / 2, -s * t / 2, up);
+  }
+  return M;
+}
+
+/* ---------- assembly steps ---------- */
+// step 0 shows everything; step k shows parts 1..k in build order, the newest one lit up and dropping in
+const matNew = new THREE.MeshStandardMaterial({ color: 0xd8ffe2, roughness: 0.35, emissive: 0x0b3a18 });
+let step = 0, dropT = 1, playing = false, playT = 0;
+function showStep() {
+  const n = last ? last.res.parts.length : 0;
+  $('step').max = n; if (step > n) step = 0; $('step').value = step;
+  for (const m of partsG.children) {
+    const k = m.userData.i;
+    m.visible = !step || k < step;
+    m.material = step && k === step - 1 ? matNew : m.userData.mat;
+    m.matrix.copy(m.userData.home);
+  }
+  const cur = step && last.res.parts[step - 1];
+  $('stepinfo').textContent = step ? `step ${step} / ${n}: ${cur.label}` : 'all parts';
+}
+$('step').addEventListener('input', () => { step = +$('step').value; dropT = 0; showStep(); });
+$('play').onclick = () => {
+  playing = !playing; $('play').setAttribute('aria-pressed', playing); $('play').textContent = playing ? 'Pause' : 'Play';
+  if (playing && (!step || step >= last.res.parts.length)) { step = 0; playT = 1; }
+};
+function animateStep(dt) {
+  if (playing) {
+    playT += dt;
+    if (playT > 0.7) {
+      playT = 0;
+      if (step >= last.res.parts.length) { playing = false; $('play').setAttribute('aria-pressed', false); $('play').textContent = 'Play'; step = 0; showStep(); }
+      else { step++; dropT = 0; showStep(); }
+    }
+  }
+  if (step && dropT < 1) {   // the newest part slides in from above
+    dropT = Math.min(1, dropT + dt * 2.5);
+    const m = partsG.children.find(c => c.userData.i === step - 1);
+    if (m) { const e = 1 - (1 - dropT) ** 3, lift = (1 - e) * Math.max(30, last.model.dims[2] * 0.35); m.matrix.copy(m.userData.home); m.matrix.elements[14] += lift; }
+  }
+}
+
 function fitView() {
   const [w, d, H] = last.model.dims, R = Math.max(w, d) / 2 + 10;
   const top = $('spread').getAttribute('aria-pressed') === 'true' && P.mode !== 'interlock' ? H * 1.8 : H;
@@ -334,6 +390,7 @@ let lastT = performance.now();
 function loop(t) {
   const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
   if (spinning && !matchMedia('(prefers-reduced-motion: reduce)').matches) turn.rotation.z += dt * 0.5;
+  if (last) animateStep(dt);
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
@@ -345,12 +402,12 @@ let last = null, page = 0;
 function opts() {
   return {
     mode: P.mode, thickness: Math.max(0.3, P.thickness), dowel: P.dowel, countA: P.countA, countB: P.countB, countR: P.countR,
-    clearance: P.clearance, kerf: P.kerf, labels: !!P.labels, sheet: { w: P.sw, h: P.sh, margin: 5, gap: 3 }
+    clearance: P.clearance, hollow: P.hollow, relief: P.relief, tool: P.tool, kerf: P.kerf, labels: !!P.labels, sheet: { w: P.sw, h: P.sh, margin: 5, gap: 3 }
   };
 }
 function rebuild() {
   const o = opts();
-  const model = core.prepare(src, { up: P.up, turn: P.turn, size: P.size });
+  const model = core.prepare(src, { up: P.up, tilt: P.tilt, turn: P.turn, size: P.size, sink: P.sink });
   const res = core.build(model.tris, model.bounds, o);
   const sheets = core.layout(res.parts, o.sheet);
   last = { model, res, sheets, o };
@@ -371,6 +428,8 @@ function stats() {
   if (sheets.some(s => s.over)) w.push('Some pieces are bigger than the sheet. Use a larger sheet or a smaller height.');
   if (res.dowelMissed) w.push('No spot is inside every layer, so no dowel holes were cut. Try a smaller diameter, or turn them off.');
   if (!res.parts.length) w.push('No slices came out. Check the up axis, and that the model is a closed solid.');
+  if (P.mode !== 'stacked' && P.relief !== 'none' && P.tool > P.thickness + P.clearance) w.push(`The ${P.tool} mm bit is wider than the ${(P.thickness + P.clearance).toFixed(2)} mm slots, so it cannot cut them.`);
+  if (P.mode === 'stacked' && P.hollow > 0 && !res.hollowed) w.push('Nothing was hollowed: the wall is thicker than the layers are wide.');
   if (P.mode === 'radial' && P.countR > 8) w.push('Many fins: the centre slots get wide and the fins weak near the middle.');
   $('warns').innerHTML = w.map(s => `<div class="warn">${s}</div>`).join('');
 }
@@ -448,6 +507,32 @@ $('dlall').onclick = () => {
   const inner = last.sheets.map((s, i) => core.sheetSVG(last.res.parts, s, last.o.sheet, { labels: last.o.labels, frame: true })
     .replace(/^<svg[^>]*>/, `<g transform="translate(0 ${i * (h + gap)})">`).replace(/<\/svg>$/, '</g>')).join('');
   save(`${base()}_all.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${H}mm" viewBox="0 0 ${w} ${H}">${inner}</svg>`);
+};
+$('dlstl').onclick = () => {   // the sliced model in 3D, assembled, as one binary STL (Z up, mm)
+  if (!last) return;
+  const n = last.res.parts.length, t = last.o.thickness, tris = [];
+  last.res.parts.forEach((p, i) => {
+    const shapes = core.shapes(p.paths).map(s => {
+      const sh = new THREE.Shape(s.outer.map(q => new THREE.Vector2(q[0], q[1])));
+      sh.holes = s.holes.map(h => new THREE.Path(h.map(q => new THREE.Vector2(q[0], q[1]))));
+      return sh;
+    });
+    if (!shapes.length) return;
+    const g = new THREE.ExtrudeGeometry(shapes, { depth: t, bevelEnabled: false, curveSegments: 1 }).applyMatrix4(partMatrix(p, i, n, t, false));
+    tris.push((g.index ? g.toNonIndexed() : g).attributes.position.array);
+    g.dispose();
+  });
+  const count = tris.reduce((s, a) => s + a.length / 9, 0), buf = new ArrayBuffer(84 + count * 50), dv = new DataView(buf);
+  dv.setUint32(80, count, true);
+  let o = 84;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3();
+  for (const arr of tris) for (let k = 0; k < arr.length; k += 9) {
+    a.fromArray(arr, k); b.fromArray(arr, k + 3); c.fromArray(arr, k + 6);
+    nrm.subVectors(c, b).cross(b.clone().sub(a)).normalize();
+    for (const v of [nrm, a, b, c]) { dv.setFloat32(o, v.x, true); dv.setFloat32(o + 4, v.y, true); dv.setFloat32(o + 8, v.z, true); o += 12; }
+    o += 2;
+  }
+  save(`${base()}_3d.stl`, new Blob([buf]));
 };
 $('link').onclick = async () => {
   try { await navigator.clipboard.writeText(location.href); $('link').textContent = fileName ? 'Copied (settings only)' : 'Copied'; }

@@ -101,6 +101,34 @@ const base = { thickness: 4, dowel: 6, countA: 4, countB: 3, countR: 4, clearanc
     ok('dxf', dxf.endsWith('EOF') && dxf.includes('LWPOLYLINE') && !/NaN|undefined/.test(dxf), 'dxf content');
   }
 }
+// flat base, tilt, hollow, corner relief and slot labels
+{
+  const m = core.prepare(box(100, 60, 40), { up: 'z', size: 40, sink: 10 });
+  ok('sink height', Math.abs(m.dims[2] - 30) < 1e-6, m.dims[2]);
+  const st = core.build(m.tris, m.bounds, { ...base, mode: 'stacked', dowel: 0 });
+  ok('sink layers', st.parts.length === 8, st.parts.length);   // 30 mm in 4 mm layers
+  const il = core.build(m.tris, m.bounds, { ...base, mode: 'interlock' });
+  ok('sink slices start at the bed', il.parts.every(p => p.islands.every(is => is.bb.y0 >= -1e-6)), 'below bed');
+  const t90 = core.prepare(box(100, 60, 40), { up: 'z', tilt: 90, size: 60 });
+  ok('tilt 90', Math.abs(t90.dims[2] - 60) < 1e-6 && Math.abs(t90.dims[1] - 40) < 1e-6, t90.dims.join(','));
+  const s = core.prepare(sphere(50), { up: 'z', size: 100 });
+  const solid = core.build(s.tris, s.bounds, { ...base, mode: 'stacked', dowel: 0 });
+  const hol = core.build(s.tris, s.bounds, { ...base, mode: 'stacked', dowel: 0, hollow: 6 });
+  ok('hollow keeps caps', Math.abs(area(hol.parts[0].paths) - area(solid.parts[0].paths)) < 1e-6 && Math.abs(area(hol.parts[24].paths) - area(solid.parts[24].paths)) < 1e-6, 'caps');
+  ok('hollow middle', area(hol.parts[12].paths) < area(solid.parts[12].paths) * 0.5 && core.shapes(hol.parts[12].paths)[0].holes.length === 1, area(hol.parts[12].paths));
+  const hd = core.build(s.tris, s.bounds, { ...base, mode: 'stacked', dowel: 6, hollow: 6 });
+  ok('hollow washers', hd.dowels.length >= 1 && hd.parts[12].islands.length > 1, hd.parts[12].islands.length);
+  const bx = core.prepare(box(100, 80, 60), { up: 'z', size: 60 });
+  const sq = core.build(bx.tris, bx.bounds, { ...base, mode: 'interlock' });
+  for (const mode of ['dogbone', 'tbone']) {
+    const rl = core.build(bx.tris, bx.bounds, { ...base, mode: 'interlock', relief: mode, tool: 3 });
+    ok('relief ' + mode, rl.parts.every((p, i) => area(p.paths) < area(sq.parts[i].paths) - 1), mode);
+  }
+  ok('slot labels', sq.parts.every(p => p.islands.reduce((n, is) => n + is.marks.length, 0) === (p.axis === 0 ? 3 : 4)), 'marks');
+  const sheet = { w: 600, h: 400, margin: 5, gap: 3 }, sh = core.layout(sq.parts, sheet);
+  const svg = core.sheetSVG(sq.parts, sh[0], sheet, { labels: true });
+  ok('slot labels in svg', />B1</.test(svg) && />A1</.test(svg), 'svg text');
+}
 // the face sample (head.js) is a closed, consistently oriented solid that slices cleanly
 {
   const H = require('../web/head.js'), D = new Set(); let bad = 0;

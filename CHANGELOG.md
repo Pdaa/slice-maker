@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.8.0 — 2026-12-14
+- Tilt: change the slice direction by tilting the model.
+- Flat base: sink the model below the bed to cut a flat bottom.
+- Hollow (stacked): middle layers keep only a wall; dowels get a washer ring.
+- Corner relief for CNC (dog-bone or T-bone) with a bit diameter, and a warning when the bit is wider than the slots.
+- Slot labels: each slot is engraved with the number of the part that goes in it.
+- Assembly steps: play or step through the build order in 3D.
+- STL 3D: download the sliced model, assembled, as an STL.
+- Fix: overlapping circles and slots now cut together correctly.
+
 ## v1.7.0 — 2026-12-14
 - Randomize button: scrambles the construction (style, turn, material thickness, slice and fin counts, dowel holes, slot play) and keeps the model, height and sheet. Back goes to the settings before.
 

@@ -17,13 +17,17 @@ function makeSliceCore(ClipperLib) {
 
   // positions: flat xyz per vertex, 3 vertices per triangle (non-indexed)
   // up: 'z'|'y'|'x' up axis in source; turn: degrees about up; height: target size along up (mm)
-  function prepare(positions, { up = 'z', turn = 0, size = 150, sizeAxis = 'height' } = {}) {
+  // up: which axis is up in the file; tilt: degrees about the x axis (slice direction); turn: degrees about the up axis;
+  // size: height in mm; sink: mm pushed below the bed, cut off to give a flat base
+  function prepare(positions, { up = 'z', tilt = 0, turn = 0, size = 150, sizeAxis = 'height', sink = 0 } = {}) {
     const n = positions.length, out = new Float64Array(n);
     const a = turn * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const tl = tilt * Math.PI / 180, ct = Math.cos(tl), st = Math.sin(tl);
     for (let i = 0; i < n; i += 3) {
       let x = positions[i], y = positions[i + 1], z = positions[i + 2];
       if (up === 'y') { const t = y; y = -z; z = t; }
       else if (up === 'x') { const t = x; x = y; y = z; z = t; }
+      const y2 = y * ct - z * st; z = y * st + z * ct; y = y2;
       out[i] = x * ca - y * sa; out[i + 1] = x * sa + y * ca; out[i + 2] = z;
     }
     let b = bounds(out);
@@ -33,9 +37,10 @@ function makeSliceCore(ClipperLib) {
     // centre in x/y, sit on z=0
     const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2, cz = b.min[2];
     for (let i = 0; i < n; i += 3) {
-      out[i] = (out[i] - cx) * s; out[i + 1] = (out[i + 1] - cy) * s; out[i + 2] = (out[i + 2] - cz) * s;
+      out[i] = (out[i] - cx) * s; out[i + 1] = (out[i + 1] - cy) * s; out[i + 2] = (out[i + 2] - cz) * s - sink;
     }
     b = bounds(out);
+    if (sink > 0) b.min[2] = 0;   // everything below the bed is cut away
     return { tris: out, bounds: b, dims: [0, 1, 2].map(k => b.max[k] - b.min[k]) };
   }
 
@@ -115,6 +120,7 @@ function makeSliceCore(ClipperLib) {
     return sol;
   }
   const diff = (a, b) => boolOp(C.ClipType.ctDifference, a, b);
+  const union = (a, b) => boolOp(C.ClipType.ctUnion, a, b);
   const inter = (a, b) => boolOp(C.ClipType.ctIntersection, a, b);
 
   function offset(paths, mm) {
@@ -129,9 +135,19 @@ function makeSliceCore(ClipperLib) {
   const rect = (u0, v0, u1, v1) => [[{ X: Math.round(u0 * S), Y: Math.round(v0 * S) }, { X: Math.round(u1 * S), Y: Math.round(v0 * S) }, { X: Math.round(u1 * S), Y: Math.round(v1 * S) }, { X: Math.round(u0 * S), Y: Math.round(v1 * S) }]];
   function circle(u, v, r, n = 40) {
     const p = [];
-    for (let i = 0; i < n; i++) { const a = -i / n * Math.PI * 2; p.push({ X: Math.round((u + r * Math.cos(a)) * S), Y: Math.round((v + r * Math.sin(a)) * S) }); }
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.push({ X: Math.round((u + r * Math.cos(a)) * S), Y: Math.round((v + r * Math.sin(a)) * S) }); }
     return [p];
   }
+
+  // CNC corner relief for the closed end of a slot from u0 to u1 that ends at vEnd and runs towards dir (+1 or -1):
+  // dog-bone = circles in the corners, T-bone = circles pushed sideways into the walls; r = tool radius
+  function relief(u0, u1, vEnd, dir, mode, r) {
+    if (!r || mode === 'none' || !mode) return [];
+    if (mode === 'tbone') return [...circle(u0, vEnd + dir * r, r, 24), ...circle(u1, vEnd + dir * r, r, 24)];
+    const k = r / Math.SQRT2;
+    return [...circle(u0 + k, vEnd + dir * k, r, 24), ...circle(u1 - k, vEnd + dir * k, r, 24)];
+  }
+  const floorCut = (paths, z) => diff(paths, rect(-1e5, z - 1e5, 1e5, z));   // drop everything below z
 
   // Z intervals where vertical line (x,y) is inside the solid
   function rayIntervals(tris, x, y) {
@@ -206,22 +222,35 @@ function makeSliceCore(ClipperLib) {
       parts.push({ label: String(parts.length + 1), axis: 2, pos: z0, paths, warn: [] });
     }
     // alignment holes through every layer
-    let dowels = [];
+    let dowels = [], holes = [];
+    const r = o.dowel / 2;
     if (o.dowel > 0 && parts.length > 1) {
       let common = parts[0].paths;
       for (const p of parts) common = inter(common, p.paths);
-      const r = o.dowel / 2, need = r + Math.max(2, t);
+      const need = r + Math.max(2, t);
       const pts = common.length ? interiorPoints(common, 30).filter(p => p.d >= need) : [];
       if (pts.length) {
         dowels.push(pts[0]);
         let far = null, fd = 0;
         for (const p of pts) { const d = Math.hypot(p.x - pts[0].x, p.y - pts[0].y); if (d > fd && d >= o.dowel * 3) { fd = d; far = p; } }
         if (far) dowels.push(far);
-        const holes = dowels.flatMap(p => circle(p.x, p.y, r));
-        for (const p of parts) p.paths = diff(p.paths, holes);
+        holes = dowels.flatMap(p => circle(p.x, p.y, r));
       }
     }
-    return { parts, dowels, dowelMissed: o.dowel > 0 && parts.length > 1 && !dowels.length };
+    // hollow: every layer but the bottom and top one keeps only a wall; dowels get a washer ring
+    let hollowed = 0;
+    if (o.hollow > 0 && parts.length > 2) {
+      const wall = o.hollow, washers = dowels.flatMap(p => circle(p.x, p.y, r + Math.max(3, wall)));
+      for (let i = 1; i < parts.length - 1; i++) {
+        const p = parts[i], inner = offset(p.paths, -wall);
+        if (!inner.length) continue;
+        let ring = diff(p.paths, inner);
+        if (washers.length) ring = union(ring, inter(p.paths, washers));
+        p.paths = ring; hollowed++;
+      }
+    }
+    if (holes.length) for (const p of parts) p.paths = diff(p.paths, holes);
+    return { parts, dowels, hollowed, dowelMissed: o.dowel > 0 && parts.length > 1 && !dowels.length };
   }
 
   function buildInterlock(tris, b, o) {
@@ -232,21 +261,25 @@ function makeSliceCore(ClipperLib) {
       return out;
     };
     const xs = pos(0, o.countA), ys = pos(1, o.countB);
-    const A = xs.map((x, i) => ({ label: 'A' + (i + 1), axis: 0, pos: x, paths: toPaths(sliceLoops(tris, 0, x + 1.234e-5)), warn: [] }));
-    const B = ys.map((y, i) => ({ label: 'B' + (i + 1), axis: 1, pos: y, paths: toPaths(sliceLoops(tris, 1, y + 1.234e-5)), warn: [] }));
+    const fl = b.min[2], tr = (o.tool || 0) / 2, fs = Math.min(5, Math.max(2.5, slot));
+    const A = xs.map((x, i) => ({ label: 'A' + (i + 1), axis: 0, pos: x, paths: floorCut(toPaths(sliceLoops(tris, 0, x + 1.234e-5)), fl), marks: [], warn: [] }));
+    const B = ys.map((y, i) => ({ label: 'B' + (i + 1), axis: 1, pos: y, paths: floorCut(toPaths(sliceLoops(tris, 1, y + 1.234e-5)), fl), marks: [], warn: [] }));
     const cutA = A.map(() => []), cutB = B.map(() => []);
     const margin = Math.max(3, t * 3);
     xs.forEach((x, i) => ys.forEach((y, j) => {
       if (!A[i].paths.length || !B[j].paths.length) return;
-      const iv = rayIntervals(tris, x + 1.1e-5, y + 1.3e-5);
+      const iv = rayIntervals(tris, x + 1.1e-5, y + 1.3e-5).map(([z0, z1]) => [Math.max(z0, fl), z1]).filter(([z0, z1]) => z1 > z0);
       iv.forEach(([z0, z1], k) => {
         if (z1 - z0 < 2 * t) return;
         const zm = (z0 + z1) / 2;
         const up = k + 1 < iv.length ? Math.min(margin, (iv[k + 1][0] - z1) / 2) : margin;
         const dn = k > 0 ? Math.min(margin, (z0 - iv[k - 1][1]) / 2) : margin;
         // A (u=y): slot from top; B (u=x): slot from bottom
-        cutA[i].push(...rect(y - slot / 2, zm, y + slot / 2, z1 + up));
-        cutB[j].push(...rect(x - slot / 2, z0 - dn, x + slot / 2, zm));
+        cutA[i].push(...rect(y - slot / 2, zm, y + slot / 2, z1 + up), ...relief(y - slot / 2, y + slot / 2, zm, 1, o.relief, tr));
+        cutB[j].push(...rect(x - slot / 2, z0 - dn, x + slot / 2, zm), ...relief(x - slot / 2, x + slot / 2, zm, -1, o.relief, tr));
+        // slot labels: the partner's number just past the end of each slot
+        A[i].marks.push({ u: y, v: zm - fs * 0.9 - tr, text: B[j].label, size: fs });
+        B[j].marks.push({ u: x, v: zm + fs * 0.9 + tr, text: A[i].label, size: fs });
       });
     }));
     A.forEach((p, i) => { if (cutA[i].length) p.paths = diff(p.paths, cutA[i]); });
@@ -266,9 +299,9 @@ function makeSliceCore(ClipperLib) {
         const x = tris[k], y = tris[k + 1];
         r[k] = x * ca + y * sa; r[k + 1] = -x * sa + y * ca; r[k + 2] = tris[k + 2];
       }
-      let paths = toPaths(sliceLoops(r, 0, 1.234e-5));
+      let paths = floorCut(toPaths(sliceLoops(r, 0, 1.234e-5)), b.min[2]);
       if (!paths.length) continue;
-      parts.push({ label: 'R' + (parts.length + 1), axis: 'r', pos: a, paths, warn: [] });
+      parts.push({ label: 'R' + (parts.length + 1), axis: 'r', pos: a, paths, marks: [], warn: [] });
     }
     // fins slot together on the centre axis: fin i keeps the centre only in its own height band,
     // so they drop in one after another (R1 first)
@@ -280,9 +313,9 @@ function makeSliceCore(ClipperLib) {
         const z0 = bb.y0 + H * i / n, z1 = bb.y0 + H * (i + 1) / n;
         // centre strip removed outside the fin's own band; width covers fins crossing at the smallest angle
         const th = Math.PI / n, w = ((t + (o.clearance || 0)) * (1 + Math.cos(th)) / Math.sin(th)) / 2;
-        const cut = [];
-        if (z0 > bb.y0) cut.push(...rect(-w, bb.y0 - 5, w, z0));
-        if (z1 < bb.y1) cut.push(...rect(-w, z1, w, bb.y1 + 5));
+        const cut = [], tr = (o.tool || 0) / 2;
+        if (z0 > bb.y0) cut.push(...rect(-w, bb.y0 - 5, w, z0), ...relief(-w, w, z0, -1, o.relief, tr));
+        if (z1 < bb.y1) cut.push(...rect(-w, z1, w, bb.y1 + 5), ...relief(-w, w, z1, 1, o.relief, tr));
         p.paths = diff(p.paths, cut);
       });
     }
@@ -294,7 +327,8 @@ function makeSliceCore(ClipperLib) {
     for (const p of r.parts) {
       p.cut = offset(p.paths, (o.kerf || 0) / 2);
       p.area = p.paths.reduce((s, q) => s + C.Clipper.Area(q), 0) / S / S;
-      p.islands = islands(p.cut).map(paths => ({ paths, bb: pathBounds(paths), spot: labelSpot(paths) }));
+      p.islands = islands(p.cut).map(paths => ({ paths, bb: pathBounds(paths), spot: labelSpot(paths),
+        marks: (p.marks || []).filter(m => inside(paths, m.u, m.v)) }));
     }
     return r;
   }
@@ -375,6 +409,10 @@ function makeSliceCore(ClipperLib) {
         const fs = Math.max(2, Math.min(8, is.spot.d * 0.9));
         body += `<text x="${f(x)}" y="${f(y + fs * 0.35)}" font-family="Arial, sans-serif" font-size="${f(fs)}" text-anchor="middle" fill="#0000ff">${p.label}</text>`;
       }
+      if (o.labels) for (const m of is.marks) {
+        const [x, y] = T(m.u, m.v);
+        body += `<text x="${f(x)}" y="${f(y + m.size * 0.35)}" font-family="Arial, sans-serif" font-size="${f(m.size)}" text-anchor="middle" fill="#0000ff">${m.text}</text>`;
+      }
     }
     if (o.frame) body = `<rect x="0" y="0" width="${sheet.w}" height="${sheet.h}" fill="none" stroke="#999" stroke-width="0.2"/>` + body;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${sheet.w}mm" height="${sheet.h}mm" viewBox="0 0 ${sheet.w} ${sheet.h}">${body}</svg>`;
@@ -392,6 +430,10 @@ function makeSliceCore(ClipperLib) {
         const [x, y] = T(is.spot.x, is.spot.y);
         const fs = Math.max(2, Math.min(8, is.spot.d * 0.9));
         L.push('0', 'TEXT', '8', 'ENGRAVE', '62', '5', '10', x.toFixed(3), '20', (sheet.h - y).toFixed(3), '40', fs.toFixed(2), '1', p.label, '72', '1', '11', x.toFixed(3), '21', (sheet.h - y).toFixed(3));
+      }
+      if (o.labels) for (const m of is.marks) {
+        const [x, y] = T(m.u, m.v), Y = (sheet.h - y - m.size * 0.35).toFixed(3);
+        L.push('0', 'TEXT', '8', 'ENGRAVE', '62', '5', '10', x.toFixed(3), '20', Y, '40', m.size.toFixed(2), '1', m.text, '72', '1', '11', x.toFixed(3), '21', Y);
       }
     }
     L.push('0', 'ENDSEC', '0', 'EOF');
