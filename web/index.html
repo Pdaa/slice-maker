@@ -72,7 +72,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .sheet text{fill:var(--mute)!important}
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=1.9.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=1.10.0" } }
 </script>
 </head>
 <body>
@@ -141,19 +141,21 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <div class="sheet" id="sheet"></div>
     <p class="note">Files are 1:1 in mm. Cut lines are red, part numbers blue (engrave or mark).</p>
   </div>
+<div class="stats" id="support"></div>
 </section>
 </main>
+<script src="support.js?v=1.10.0" data-app="slice-maker"></script>
 
-<script src="clipper.js?v=1.9.0"></script>
-<script src="slice.js?v=1.9.0"></script>
-<script src="head.js?v=1.9.0"></script>
+<script src="clipper.js?v=1.10.0"></script>
+<script src="slice.js?v=1.10.0"></script>
+<script src="head.js?v=1.10.0"></script>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js?v=1.9.0';
-import { STLLoader } from './vendor/STLLoader.js?v=1.9.0';
-import { OBJLoader } from './vendor/OBJLoader.js?v=1.9.0';
+import { OrbitControls } from './vendor/OrbitControls.js?v=1.10.0';
+import { STLLoader } from './vendor/STLLoader.js?v=1.10.0';
+import { OBJLoader } from './vendor/OBJLoader.js?v=1.10.0';
 
-const APP_VERSION = '1.9.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
+const APP_VERSION = '1.10.0';   // also in package.json and the ?v= of the scripts (checked by tests/test_slices.js)
 const $ = id => document.getElementById(id);
 $('ver').textContent = 'v' + APP_VERSION;
 const core = makeSliceCore(ClipperLib);
@@ -503,7 +505,7 @@ async function save(filename, data) {
   } catch (e) {}
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data], { type: filename.endsWith('.svg') ? 'image/svg+xml' : 'application/dxf' }));
-  a.download = filename; document.body.append(a); a.click(); a.remove();
+  a.download = filename; document.body.append(a); a.click(); a.remove(); window.countDownload?.();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 function note(t) { $('warns').innerHTML = `<div class="warn">${t}</div>`; }

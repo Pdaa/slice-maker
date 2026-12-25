@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.10.0 — 2026-12-25
+- Shows how many files have been downloaded.
+
 ## v1.9.0 — 2026-12-14
 - Radial rebuilt: fins around an open centre, locked together by horizontal rings. Every fin-ring crossing is a half-lap joint (the ring's slot opens outwards, the fin's slot towards the centre), labelled on both parts, with dog-bone or T-bone corners if chosen.
 - New sliders: rings (1–12) and centre hole (auto keeps the fins clear of each other).
